@@ -1,62 +1,74 @@
 # TokenBrake
 
-Replay Claude Code sessions locally. See which tasks delegated repeatedly, then set a cumulative Agent request limit for each session.
+Limit **Agent and Task requests per Claude Code session**. Explore historical delegation and repeated operations in a local report. Token counts are informational. One expensive request can exhaust your budget. A process with shell access and your permissions can bypass these controls.
 
-**Experimental · MIT · Node.js 20+ · Zero runtime dependencies**
+Experimental · Node 20+ · MIT · Zero runtime dependencies · No network calls
 
-![Interactive local report using synthetic data](dashboard.png)
+![Synthetic session drill-down](dashboard.png)
 
-## Try it without changing settings
+## First look
 
-Download the source and run these commands from the extracted directory.
+Download or clone this repository. From its root run:
 
 ~~~sh
 node cli.cjs scan --demo
 node cli.cjs demo
 ~~~
 
-Open the HTML filename printed by the command. An existing preview.html is preserved. Move the slider from 2 to 3. In the five synthetic sessions, requests over the limit fall from seven to four. The slider only simulates the policy.
+Open the HTML filename printed by scan. Expand the first session and inspect repeated input fingerprints. Change the cap from 2 to 3 to reduce simulated excess from 7 to 4 requests across five synthetic sessions. No settings change during simulation.
 
-## Audit your own sessions
+## Audit
 
 ~~~sh
 node cli.cjs scan
-node cli.cjs scan "/path/to/project-logs" 14
-node cli.cjs replay sample.jsonl 2
+node cli.cjs scan --desktop --all
+node cli.cjs scan "/path/to/project-logs" 14 --cap 3 --cache
+node cli.cjs replay sample.jsonl 2 --all
+node cli.cjs scan sample.jsonl --all
 ~~~
 
-Scan defaults to the last 30 rolling days under ~/.claude/projects. Open the timestamped HTML in your current directory. Replay counts requests in one JSONL file without a time filter. Scan requires timestamped assistant messages with session and message IDs. It uses the highest observed value of each cumulative usage counter per message ID within a session and deduplicates tool IDs. Missing or partial logs affect totals. Cache reads and writes have different prices. No dollar savings are inferred. Identical tool names and serialized inputs can indicate routine work.
+Both modes use the same audit engine. Default window is 30 rolling days ending now. Use --days N for a custom window or --all to include historical, future and undated records (including sample.jsonl). The demo ignores dates. Replay prints totals. Scan also writes an offline HTML report to the current directory. Exported CSV follows the current filter and sort order. Cards summarize all sessions.
 
-### Find the sessions worth reviewing
+- Default source is ~/.claude/projects or CLAUDE_CONFIG_DIR/projects. On Windows, --desktop looks for nested .claude/projects under Claude and Claude-3p local-agent-mode-sessions. Layouts vary. Reading desktop logs does not establish support for hooks in that client.
+- Project is a hash of the first observed cwd. Use --names to include its basename in HTML. Session IDs are hashed. UTC bounds refer to included assistant records. The details list up to ten repeated input patterns by tool, short fingerprint and count. Unknown tools display as Other. Identical serialized inputs may reflect intentional work.
+- Failed files can yield partial results. A failed count produces nonzero exit status. Links are skipped unless --follow-symlinks is specified. Only follow links in trusted directories.
+- Optional --cache reuses normalized files by absolute path, byte size and modification time. Changed files are reprocessed. A file replaced with identical metadata may yield stale results. Omit --cache to bypass or remove cache-v1 under the state directory. --names disables caching. Temporary disk partitions bound in-memory deduplication for typical large sessions. Disk space and memory still depend on data size and session count.
 
-Sort by agent count, total tokens, repeated calls or most recent activity. Turn on **Over cap only** to narrow the table, then export its current rows to CSV. Summary cards always cover the entire scan. The UTC timestamp is the last included assistant message. Both exports contain hashed session IDs. Keep them private.
+### How counts work
 
-## Enable the hook in one trusted project
+| Field | Meaning |
+| --- | --- |
+| Agent calls | Distinct Agent or Task tool IDs in assistant messages per session |
+| Messages | Distinct message IDs per session. A missing message ID allows tool counting but contributes no usage |
+| Simulated over | Requests above the chosen per-session cap within the scan window |
+| Repeats | Calls beyond the first with identical tool name and serialized input in a session, split by delegation vs other tools |
+| Tokens | Sum of input, output, cache read and cache creation. Each counter uses its highest observed value per message ID |
+| used / extra | Admitted slots and manual grants retained across session resumes |
+| deniedMin | Lower bound on distinct denied IDs. Hash bucket collisions can undercount |
 
-Keep this checkout in a stable, trusted location. From the project you want to protect, run the following with the actual absolute script path.
+Historical requests may be denied, fail later or never reach the hook. Admission consumes a slot even if downstream permissions reject the action. Simulation excludes grants, previous activity outside the window and actual decisions. None of these metrics counts successful completions. Usage assumes cumulative snapshots. Missing usage can appear as zero. Incremental deltas, corrections and incomplete transcripts can make totals inaccurate. Synthetic tests cover increasing counters. The small desktop sample checked locally had no repeated message IDs, so real streaming behavior remains unverified.
+
+## Project hook
+
+Keep the source in a stable trusted directory. Use the absolute CLI path. Install targets the nearest Git root, or an explicit existing --project path. Upgrade older installs by rerunning install. Inspect manually edited or unmarked old hooks yourself.
 
 ~~~sh
-node /path/to/tokenbrake/cli.cjs install 2
+node /path/to/tokenbrake/cli.cjs install 2 --project . --dry-run
+node /path/to/tokenbrake/cli.cjs install 2 --project .
+node /path/to/tokenbrake/cli.cjs doctor --project .
 node /path/to/tokenbrake/cli.cjs status
-~~~
-
-Installation merges a [PreToolUse hook](https://code.claude.com/docs/en/hooks) into .claude/settings.local.json and reformats JSON. Review changes and restart Claude Code. Check /hooks and make sure node is on the hook shell PATH. Use a disposable session to verify behavior. Run install again to change the limit (1–99).
-
-Agent and legacy Task requests consume slots even if later rejected or unsuccessful. Once the cap is reached the hook returns deny. Session counters persist across resumes. To add slots use the session key from status. Remove the hook before moving or deleting the checkout.
-
-~~~sh
 node /path/to/tokenbrake/cli.cjs grant 0123456789abcdef 1
-node /path/to/tokenbrake/cli.cjs uninstall
+node /path/to/tokenbrake/cli.cjs uninstall --project .
 ~~~
 
-Restart Claude Code after uninstalling. Local counters remain under ~/.tokenbrake/sessions (override with BRAKE_HOME). Status shows used slots, extras and unique denied attempts. Concurrent retries of the same request share a slot. State storage must support hard links (for example NTFS, APFS or ext4). If slot creation fails the hook denies delegation. The hook cannot stop running agents, external API calls, Workflow or a single expensive request. Disabled hooks, timeouts and processes with access to local settings can bypass it. Use provider billing controls for financial limits.
+Config prints the same marked handler for manual merging: node cli.cjs config 2. Install and uninstall edit .claude/settings.local.json, preserving other handlers in strict JSON. Dry-run prints a summary without exposing unrelated settings. Existing files are backed up privately before replacement. Backups contain the entire previous configuration and may contain secrets. Use restore --project . --dry-run to preview and restore --project . to replace the entire file with its latest backup. For a first install with no prior file, use uninstall. Backups persist until manually removed.
 
-## Privacy and testing
+Restart Claude Code and verify /hooks after edits. Doctor checks the local handler and simulates blocking and passthrough in a temporary state directory. It cannot verify live execution, global policy, permissions, timeouts or the client shell. The generated command uses absolute paths and a shell fallback to exit 2 on command failure. Requires a compatible shell (POSIX shell or cmd). Only install under the exact Agent/Task matcher. Malformed input to this matched handler denies delegation. Unmatched direct hook calls with unknown input pass through. Read and other identified tools pass through even with invalid caps. Missing or disabled hooks can fail open. No protection for Workflow, direct API access or running tasks. See [Claude Code hooks](https://code.claude.com/docs/en/hooks).
 
-No network calls. Reports contain session hashes and usage aggregates. Treat them as private. Never submit transcripts, settings or real reports in public issues. Share synthetic reproductions with OS, Node and Claude Code versions.
+Limits and grant increments accept 1–99. Grant requires an interactive TTY and typed confirmation. This reduces accidental grants. It cannot authenticate the human. State storage needs hard links and lives in ~/.tokenbrake (override BRAKE_HOME). Version 2 reads legacy slots and grants, rejects unknown versions and adds at most 256 denial buckets per session. No automatic expiration. Preview inactive sessions with clean 90 and remove with clean 90 --apply only when sessions are stopped. Age uses directory modification time. Removal resets the session's limit history. Keep state, reports, cache and backups private.
 
-Run **python test.py** with Python 3.10+ and Node on PATH. Tests exercise concurrent subprocesses, configuration round trips, generated shell commands and synthetic logs. Live Claude Code integration still needs validation. Contributions with small test fixtures are welcome.
+## Development
 
-## AI disclosure
+Run npm test for node:test, python test.py (or py test.py on Windows) for subprocess integration, and npm run perf for 300,000 unique calls under a 128 MiB V8 old-space limit. This limit excludes other process memory. CI exercises Node 20, 22 and 24 on Windows, macOS and Linux, including syntax and package smoke checks.
 
-OpenAI Codex generated the initial implementation, documentation and tests. This alpha has been tested with synthetic data on Windows. Independent review and reports from real Claude Code sessions are welcome. Please keep private logs out of public issues.
+OpenAI Codex generated the implementation, tests and documentation. Live Claude Code enforcement still requires independent validation. Please report issues with synthetic reproductions only. Never upload real transcripts or settings.

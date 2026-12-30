@@ -17,8 +17,13 @@ try:
  denied=[json.loads(r)['hookSpecificOutput'] for r in rows if r]
  assert all(r['permissionDecision']=='deny' for r in denied)
  assert not call(rows.index('')) and not call(21,'b') and not call(22,'a','Read')
- key=denied[0]['permissionDecisionReason'][-16:]
- run('grant',key,'1')
+ import hashlib
+ key=hashlib.sha256(b'a').hexdigest()[:16]
+ assert key not in str(denied)
+ try: run('grant',key,'1')
+ except subprocess.CalledProcessError: pass
+ else: raise AssertionError('non-interactive grant allowed')
+ (d/'sessions'/key/'extra-test').touch()
  assert not call(23) and call(24,'a','Task')
  assert key in run('status') and json.loads(run('config'))['hooks']['PreToolUse']
  assert all(b'PRIVATE' not in p.read_bytes() for p in pathlib.Path(d).rglob('*') if p.is_file())
@@ -27,28 +32,40 @@ try:
  import re, datetime
  cfg=d/'.claude'/'settings.local.json'
  cfg.parent.mkdir()
+ (d/'.git').mkdir()
  old={'hooks':{'PreToolUse':[{'matcher':'Read','hooks':[]}]},'other':True}
  cfg.write_text(json.dumps(old))
- for _ in range(2):subprocess.check_call(['node',str(app),'install','1'],cwd=d)
+ for _ in range(2):subprocess.check_call(['node',str(app),'install','1'],cwd=d,env=dict(os.environ,BRAKE_HOME=str(d)))
  handlers=json.loads(cfg.read_text())['hooks']['PreToolUse']
  assert len(handlers)==2
  cmd=handlers[-1]['hooks'][0]['command']
- assert re.fullmatch(r'node ".+cli.cjs" hook 1 --tokenbrake-v1',cmd)
+ assert cmd.endswith('cli.cjs" hook 1 --tokenbrake-v2 || exit 2')
+ subprocess.check_call(['node',str(app),'doctor'],cwd=d,env=dict(os.environ,BRAKE_HOME=str(d)))
  for i in range(2):
   out=subprocess.check_output(cmd,shell=True,cwd=d,env=dict(os.environ,BRAKE_HOME=str(d)),input=json.dumps(dict(session_id='integration',tool_name='Agent',tool_use_id=str(i))).encode())
   assert bool(out)==bool(i)
- subprocess.check_call(['node',str(app),'uninstall'],cwd=d)
+ subprocess.check_call(['node',str(app),'uninstall'],cwd=d,env=dict(os.environ,BRAKE_HOME=str(d)))
  assert json.loads(cfg.read_text())==old
+ subprocess.check_call(['node',str(app),'restore'],cwd=d,env=dict(os.environ,BRAKE_HOME=str(d)))
+ assert json.loads(cfg.read_text())['hooks']['PreToolUse'][-1]==handlers[-1]
  record=json.loads((app.parent/'example.jsonl').read_text().splitlines()[0])
  record['timestamp']=datetime.datetime.now(datetime.timezone.utc).isoformat()
  record['message']['content'][0]['input']='SECRET TEST'
  first=json.dumps(record)
  record['message']['usage']['output_tokens']=777
  (d/'log.jsonl').write_text(first+'\n'+json.dumps(record)+'\n'+'oops\n')
- subprocess.check_call(['node',str(app),'scan','.'],cwd=d)
+ subprocess.check_call(['node',str(app),'scan','.'],cwd=d,env=dict(os.environ,BRAKE_HOME=str(d)))
  html=next(d.glob('*.html')).read_text(encoding='utf8')
  assert '"output":777' in html and '"input":2160' in html
  assert 'SECRET TEST' not in html and '"calls":1' in html and '"skipped":1' in html
+ for mode in ['scan','replay']:
+  out=run(mode,str(app.parent/'sample.jsonl'),'--all','--cache') if mode=='replay' else subprocess.check_output(['node',str(app),mode,str(app.parent/'sample.jsonl'),'--all','--cache'],cwd=d,env=dict(os.environ,BRAKE_HOME=str(d))).decode()
+  assert '"requests":5,"over":3' in out
+ assert '"cached":1' in out
+ for args in [('unknown',),('grant',key,'0'),('grant','invalid','2')]:
+  try: run(*args)
+  except subprocess.CalledProcessError: pass
+  else: raise AssertionError(args)
  print('PASS install, hook command, uninstall, scan, privacy')
 
 finally: shutil.rmtree(d)

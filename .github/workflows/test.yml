@@ -5,15 +5,27 @@ permissions:
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [20, 22, 24]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python test.py
+      - shell: bash
+        run: |
+          for f in cli.cjs src/*.cjs tests/*.cjs; do node --check "$f"; done
+          npm test
+          python test.py
+          npm pack --ignore-scripts
+          tar -xzf tokenbrake-*.tgz
+          node package/cli.cjs scan --demo
+          node package/cli.cjs replay package/sample.jsonl --all
+      - if: matrix.os == 'ubuntu-latest' && matrix.node == 24
+        run: npm run perf
