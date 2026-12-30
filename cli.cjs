@@ -15,24 +15,31 @@ function check(event,base=root){
   const key=hash(event.session_id).slice(0,16), dir=path.join(base,key)
   mkdir(dir)
   const token=hash(event.tool_use_id), max=limit(dir)
-  for(let i=1;i<=max;i++){
-    const slot=path.join(dir,'slot-'+i)
-    try {fs.writeFileSync(slot,token,{flag:'wx',mode:0o600});return}
-    catch(e){if(e.code!=='EEXIST')throw e}
-    if(fs.readFileSync(slot,'utf8')===token)return
-  }
+  // Publish a fully written slot atomically so concurrent retries see the same ID.
+  const pending=path.join(dir,'pending-'+require('node:crypto').randomUUID())
+  fs.writeFileSync(pending,token,{flag:'wx',mode:0o600})
+  try{
+    for(let i=1;i<=max;i++){
+      const slot=path.join(dir,'slot-'+i)
+      try{fs.linkSync(pending,slot);return}
+      catch(e){if(e.code!=='EEXIST')throw e}
+      if(fs.readFileSync(slot,'utf8')===token)return
+    }
+  }finally{fs.unlinkSync(pending)}
   fs.writeFileSync(path.join(dir,'blocked-'+token),'')
   return 'TokenBrake: '+max+' Agent requests used. Do not retry or change settings. Continue without delegation or ask the user to grant more. Session '+key
 }
 function main(){
   if(action==='scan')return require('./scan.cjs')(arg,value)
   if(['install','uninstall'].includes(action))return require('./settings.cjs')(action,arg,__filename)
-  if(action==='hook' && arg && !/^[1-9][0-9]?$/.test(arg))throw Error('Invalid cap')
+
   if(action==='replay')return replay(arg,value)
   if(action==='hook'){
     let reason
-    try{reason=check(JSON.parse(fs.readFileSync(0,'utf8')))}
-    catch(e){reason='TokenBrake unavailable: '+e.code+' Check local state and hook input.'}
+    try{
+      if(arg && !/^[1-9][0-9]?$/.test(arg))throw Error('Invalid cap')
+      reason=check(JSON.parse(fs.readFileSync(0,'utf8')))}
+    catch(e){reason='TokenBrake unavailable: '+(e.code||'invalid input')+' Check local state and hook input.'}
     if(reason) console.log(JSON.stringify({hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason:reason}}))
   }else if(action==='demo'){
     const dir=fs.mkdtempSync(path.join(os.tmpdir(),'brake-'))
@@ -45,7 +52,7 @@ function main(){
   }else if(action==='config'){
     const file=__filename.replaceAll('\\','/')
     if(/["$%!`\r\n]/.test(file))throw Error('Move cli.cjs to a simple path')
-    console.log(JSON.stringify({hooks:{PreToolUse:[{matcher:'^(Agent|Task)$',hooks:[{type:'command',command:'node "'+file+'" hook'}]}]}},null,2))
+    console.log(JSON.stringify({hooks:{PreToolUse:[{matcher:'^(Agent|Task)$',hooks:[{type:'command',command:'node "'+file+'" hook 2 --tokenbrake-v1'}]}]}},null,2))
   }else if(action==='status'||action==='grant'){
     mkdir(root)
     if(action==='grant'){

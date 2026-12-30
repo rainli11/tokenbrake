@@ -10,6 +10,9 @@ try:
   return run('hook',data=dict(session_id=s,tool_name=tool,tool_use_id=str(i),tool_input=dict(prompt='PRIVATE')))
  with cf.ThreadPoolExecutor(16) as pool:
   rows=list(pool.map(call,range(16)))
+ with cf.ThreadPoolExecutor(12) as pool:
+  assert not any(pool.map(lambda _:call(50,'retry'),range(12)))
+ assert not call(51,'retry') and call(52,'retry')
  assert rows.count('')==2,rows[:2]
  denied=[json.loads(r)['hookSpecificOutput'] for r in rows if r]
  assert all(r['permissionDecision']=='deny' for r in denied)
@@ -39,9 +42,12 @@ try:
  record=json.loads((app.parent/'example.jsonl').read_text().splitlines()[0])
  record['timestamp']=datetime.datetime.now(datetime.timezone.utc).isoformat()
  record['message']['content'][0]['input']='SECRET TEST'
- (d/'log.jsonl').write_text((json.dumps(record)+'\n')*2+'oops\n')
+ first=json.dumps(record)
+ record['message']['usage']['output_tokens']=777
+ (d/'log.jsonl').write_text(first+'\n'+json.dumps(record)+'\n'+'oops\n')
  subprocess.check_call(['node',str(app),'scan','.'],cwd=d)
  html=next(d.glob('*.html')).read_text(encoding='utf8')
+ assert '"output":777' in html and '"input":2160' in html
  assert 'SECRET TEST' not in html and '"calls":1' in html and '"skipped":1' in html
  print('PASS install, hook command, uninstall, scan, privacy')
 

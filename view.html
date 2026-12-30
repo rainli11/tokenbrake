@@ -1,21 +1,46 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TokenBrake · Local audit</title>
 <style>
 *{box-sizing:border-box}body{background:#101618;color:#f0f3ee;font:15px/1.6 system-ui;margin:0}main{max-width:1080px;padding:4vw;margin:auto}header,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{font-weight:bold;font-size:21px;border-bottom:1px solid #354044;padding-bottom:22px}small,code{font:13px monospace;color:#9be9bd}h1{font-size:clamp(30px,5vw,56px);letter-spacing:-.05em;margin:40px 0 0}p,label{color:#acbcbd}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin:32px 0}article,.panel{background:#192225;border:1px solid #303c3f;padding:20px;border-radius:14px}article{color:#b6c4c6}strong{display:block;color:white;font-size:30px;font-weight:550;font-variant-numeric:tabular-nums}article:last-child strong,b{color:#ffc580}input{accent-color:#9be9bd;vertical-align:middle}.panel{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{text-align:right;border-top:1px solid #354044;padding:14px 8px}td:first-child,th:first-child{text-align:left}th{font-size:12px;color:#acbcbd}i{display:block;height:4px;background:#9be9bd;margin-top:5px;border-radius:3px}h2{font-size:19px}
+select,button{background:#243237;color:#def6ea;border:1px solid #455759;border-radius:8px;padding:9px;font:inherit}
+button{cursor:pointer}button:hover{background:#395047}
+.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0 22px}
+#hint{margin-right:auto;color:#ffc580}
+time{display:block;font:11px monospace;color:#acbcbd}
+@media(max-width:600px){.panel{padding:10px}article{padding:12px}strong{font-size:24px}section{grid-template-columns:1fr 1fr}}
 </style><main><header><span><small>▰ ▰</small> TokenBrake</span><small id="tag"></small></header>
 <h1>Delegation audit</h1><p id="scope"></p><section id="metrics"></section>
 <div class="panel"><div class="line"><h2>Session breakdown</h2><label>Simulate cap <input id="cap" type="range" min="1" max="20" value="2"> <b id="num"></b></label></div>
-<table><thead><tr><th>Session</th><th>Total tokens</th><th>Input</th><th>Output</th><th>Cache read</th><th>Cache write</th><th>Agents</th><th>Repeats</th><th>Over</th></tr></thead><tbody id="body"></tbody></table></div>
+<div class="actions"><span id="hint" role="status"></span><select id="sort" aria-label="Sort sessions"><option value="calls">Most agents</option><option value="total">Most tokens</option><option value="repeats">Most repeats</option><option value="last">Most recent</option></select><label><input id="filter" type="checkbox"> Over cap only</label><button id="export">Export CSV</button></div>
+<table><thead><tr><th>Session · UTC</th><th>Total tokens</th><th>Input</th><th>Output</th><th>Cache read</th><th>Cache write</th><th>Agents</th><th>Repeats</th><th>Over</th></tr></thead><tbody id="body"></tbody></table></div>
 <p>Totals include cache reads and writes. Repeats count identical tool inputs within a session. Review them before assuming waste. The slider replays historical requests without changing any settings. A request over the cap may be legitimate.</p></main>
 <script>
 const data=DATA_HERE
 const $=id=>document.getElementById(id),fmt=n=>n.toLocaleString('en-US')
 $('tag').textContent=data.demo?'SYNTHETIC DEMO':'LOCAL ONLY · '+data.days+' DAYS'
 $('scope').textContent=data.rows.length+' sessions  /  '+data.logs+' files  /  '+data.skipped+' skipped records'
+let visible=[]
 function draw(){
  const cap=Number($('cap').value),sum=f=>data.rows.reduce((a,r)=>a+f(r),0)
  $('num').textContent=cap
  $('metrics').innerHTML=[['Tokens',sum(r=>r.total)],['Agent requests',sum(r=>r.calls)],['Repeated calls',sum(r=>r.repeats)],['Over cap',sum(r=>Math.max(0,r.calls-cap))]].map(([k,v])=>'<article>'+k+'<strong>'+fmt(v)+'</strong></article>').join('')
- $('body').innerHTML=data.rows.map(r=>'<tr><td><code>'+r.id.slice(0,10)+'</code></td><td>'+fmt(r.total)+'<i style="width:'+100*r.total/Math.max(1,data.rows[0].total)+'%"></i></td>'+[r.input,r.output,r.read,r.write,r.calls,r.repeats].map(v=>'<td>'+fmt(v)+'</td>').join('')+'<td><b>'+Math.max(0,r.calls-cap)+'</b></td></tr>').join('')
+ visible=data.rows.filter(r=>!$('filter').checked||r.calls>cap)
+ const field=$('sort').value
+ visible.sort((a,b)=>b[field]-a[field])
+ const count=data.rows.filter(r=>r.calls>cap).length
+ $('hint').textContent=count+' of '+data.rows.length+' sessions over cap'
+ $('body').innerHTML=visible.map(r=>'<tr><td><code>'+r.id+'</code><time>'+new Date(r.last).toISOString().slice(0,16).replace('T',' ')+'</time></td><td>'+fmt(r.total)+'<i style="width:'+100*r.total/Math.max(1,data.rows[0].total)+'%"></i></td>'+[r.input,r.output,r.read,r.write,r.calls,r.repeats].map(v=>'<td>'+fmt(v)+'</td>').join('')+'<td><b>'+Math.max(0,r.calls-cap)+'</b></td></tr>').join('')||'<tr><td colspan="9">No sessions above this cap.</td></tr>'
+ $('export').disabled=!visible.length
 }
-$('cap').oninput=draw;draw()
+$('export').onclick=()=>{
+ const cap=Number($('cap').value)
+ const csv=['session,last_utc,total,input,output,cache_read,cache_write,agents,repeats,cap,over',
+   ...visible.map(r=>[r.id,new Date(r.last).toISOString(),r.total,r.input,r.output,r.read,r.write,r.calls,r.repeats,cap,Math.max(0,r.calls-cap)].join(','))]
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([csv.join('\r\n')],{type:'text/csv'}))
+ a.download='tokenbrake-cap-'+cap+'.csv'
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+$('filter').onchange=$('sort').onchange=$('cap').oninput=draw
+draw()
 </script></html>

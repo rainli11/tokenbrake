@@ -4,12 +4,16 @@ module.exports=function(action,cap='2',cli){
   const file='.claude/settings.local.json', marker=' --tokenbrake-v1'
   cli=cli.replaceAll('\\','/')
   if(/["$%!`\r\n]/.test(cli))throw Error('Use a simple installation path')
+  for(const entry of ['.claude',file]){
+    if(fs.lstatSync(entry,{throwIfNoEntry:false})?.isSymbolicLink())throw Error('Refusing to edit linked settings')
+  }
   const original=fs.existsSync(file)?fs.readFileSync(file,'utf8'):null
   const settings=original===null?{}:JSON.parse(original.replace(/^\uFEFF/,''))
   const object=x=>x&&typeof x==='object'&&!Array.isArray(x)
   if(!object(settings)||('hooks' in settings&&!object(settings.hooks)))throw Error('Invalid settings')
   settings.hooks??={}
   const list=settings.hooks.PreToolUse===undefined?[]:settings.hooks.PreToolUse
+  if(!Array.isArray(list))throw Error('Invalid PreToolUse settings')
   const next=[]
   for(const entry of list){
     if(entry.matcher!=='^(Agent|Task)$'||!Array.isArray(entry.hooks)){next.push(entry);continue}

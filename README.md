@@ -15,7 +15,7 @@ node cli.cjs scan --demo
 node cli.cjs demo
 ~~~
 
-Open preview.html locally. Move the slider from 2 to 3. In the five synthetic sessions, requests over the limit fall from seven to four. The slider only simulates the policy.
+Open the HTML filename printed by the command. An existing preview.html is preserved. Move the slider from 2 to 3. In the five synthetic sessions, requests over the limit fall from seven to four. The slider only simulates the policy.
 
 ## Audit your own sessions
 
@@ -25,7 +25,11 @@ node cli.cjs scan "/path/to/project-logs" 14
 node cli.cjs replay sample.jsonl 2
 ~~~
 
-Scan defaults to the last 30 rolling days under ~/.claude/projects. Open the timestamped HTML in your current directory. Replay counts requests in one JSONL file without a time filter. Scan requires timestamped assistant messages with session and message IDs. It counts the first usage block per message ID within a session and deduplicates tool IDs. Missing or partial logs affect totals. Cache reads and writes have different prices. No dollar savings are inferred. Identical tool names and serialized inputs can indicate routine work.
+Scan defaults to the last 30 rolling days under ~/.claude/projects. Open the timestamped HTML in your current directory. Replay counts requests in one JSONL file without a time filter. Scan requires timestamped assistant messages with session and message IDs. It uses the highest observed value of each cumulative usage counter per message ID within a session and deduplicates tool IDs. Missing or partial logs affect totals. Cache reads and writes have different prices. No dollar savings are inferred. Identical tool names and serialized inputs can indicate routine work.
+
+### Find the sessions worth reviewing
+
+Sort by agent count, total tokens, repeated calls or most recent activity. Turn on **Over cap only** to narrow the table, then export its current rows to CSV. Summary cards always cover the entire scan. The UTC timestamp is the last included assistant message. Both exports contain hashed session IDs. Keep them private.
 
 ## Enable the hook in one trusted project
 
@@ -45,7 +49,7 @@ node /path/to/tokenbrake/cli.cjs grant 0123456789abcdef 1
 node /path/to/tokenbrake/cli.cjs uninstall
 ~~~
 
-Restart Claude Code after uninstalling. Local counters remain under ~/.tokenbrake/sessions (override with BRAKE_HOME). Status shows used slots, extras and unique denied attempts. A simultaneous retry of one ID can consume multiple slots. The hook cannot stop running agents, external API calls, Workflow or a single expensive request. Disabled hooks, timeouts and processes with access to local settings can bypass it. Use provider billing controls for financial limits.
+Restart Claude Code after uninstalling. Local counters remain under ~/.tokenbrake/sessions (override with BRAKE_HOME). Status shows used slots, extras and unique denied attempts. Concurrent retries of the same request share a slot. State storage must support hard links (for example NTFS, APFS or ext4). If slot creation fails the hook denies delegation. The hook cannot stop running agents, external API calls, Workflow or a single expensive request. Disabled hooks, timeouts and processes with access to local settings can bypass it. Use provider billing controls for financial limits.
 
 ## Privacy and testing
 
