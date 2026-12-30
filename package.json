@@ -1,0 +1,10 @@
+{
+  "name": "tokenbrake",
+  "version": "0.1.0",
+  "description": "Audit Claude Code logs locally and cap delegation per session",
+  "license": "MIT",
+  "bin": {"tokenbrake":"cli.cjs"},
+  "engines": {"node": ">=20"},
+  "files": ["cli.cjs","scan.cjs","view.html","settings.cjs","example.jsonl","sample.jsonl"],
+  "scripts":{"test":"python test.py"}
+}

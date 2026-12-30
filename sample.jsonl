@@ -1,0 +1,6 @@
+{"type":"assistant","sessionId":"demo","message":{"content":[{"type":"tool_use","id":"demo1","name":"Agent"}]}}
+{"type":"assistant","sessionId":"demo","message":{"content":[{"type":"tool_use","id":"demo2","name":"Agent"}]}}
+{"type":"assistant","sessionId":"demo","message":{"content":[{"type":"tool_use","id":"demo2","name":"Agent"}]}}
+{"type":"assistant","sessionId":"demo","message":{"content":[{"type":"tool_use","id":"demo3","name":"Agent"}]}}
+{"type":"assistant","sessionId":"demo","message":{"content":[{"type":"tool_use","id":"demo4","name":"Agent"}]}}
+{"type":"assistant","sessionId":"demo","message":{"content":[{"type":"tool_use","id":"demo5","name":"Agent"}]}}

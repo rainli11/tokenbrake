@@ -1,0 +1,51 @@
+import concurrent.futures as cf, tempfile, subprocess, os, json, pathlib
+app=pathlib.Path(__file__).with_name('cli.cjs')
+import uuid, shutil
+d=app.parent/uuid.uuid4().hex
+d.mkdir()
+try:
+ def run(*args,data=None):
+  return subprocess.check_output(['node',str(app),*args],input=json.dumps(data).encode(),env=dict(os.environ,BRAKE_HOME=str(d))).decode()
+ def call(i,s='a',tool='Agent'):
+  return run('hook',data=dict(session_id=s,tool_name=tool,tool_use_id=str(i),tool_input=dict(prompt='PRIVATE')))
+ with cf.ThreadPoolExecutor(16) as pool:
+  rows=list(pool.map(call,range(16)))
+ assert rows.count('')==2,rows[:2]
+ denied=[json.loads(r)['hookSpecificOutput'] for r in rows if r]
+ assert all(r['permissionDecision']=='deny' for r in denied)
+ assert not call(rows.index('')) and not call(21,'b') and not call(22,'a','Read')
+ key=denied[0]['permissionDecisionReason'][-16:]
+ run('grant',key,'1')
+ assert not call(23) and call(24,'a','Task')
+ assert key in run('status') and json.loads(run('config'))['hooks']['PreToolUse']
+ assert all(b'PRIVATE' not in p.read_bytes() for p in pathlib.Path(d).rglob('*') if p.is_file())
+ print('PASS 16 concurrent, retry, isolation, unrelated tool, grant, Task, privacy, config')
+
+ import re, datetime
+ cfg=d/'.claude'/'settings.local.json'
+ cfg.parent.mkdir()
+ old={'hooks':{'PreToolUse':[{'matcher':'Read','hooks':[]}]},'other':True}
+ cfg.write_text(json.dumps(old))
+ for _ in range(2):subprocess.check_call(['node',str(app),'install','1'],cwd=d)
+ handlers=json.loads(cfg.read_text())['hooks']['PreToolUse']
+ assert len(handlers)==2
+ cmd=handlers[-1]['hooks'][0]['command']
+ assert re.fullmatch(r'node ".+cli.cjs" hook 1 --tokenbrake-v1',cmd)
+ for i in range(2):
+  out=subprocess.check_output(cmd,shell=True,cwd=d,env=dict(os.environ,BRAKE_HOME=str(d)),input=json.dumps(dict(session_id='integration',tool_name='Agent',tool_use_id=str(i))).encode())
+  assert bool(out)==bool(i)
+ subprocess.check_call(['node',str(app),'uninstall'],cwd=d)
+ assert json.loads(cfg.read_text())==old
+ record=json.loads((app.parent/'example.jsonl').read_text().splitlines()[0])
+ record['timestamp']=datetime.datetime.now(datetime.timezone.utc).isoformat()
+ record['message']['content'][0]['input']='SECRET TEST'
+ (d/'log.jsonl').write_text((json.dumps(record)+'\n')*2+'oops\n')
+ subprocess.check_call(['node',str(app),'scan','.'],cwd=d)
+ html=next(d.glob('*.html')).read_text(encoding='utf8')
+ assert 'SECRET TEST' not in html and '"calls":1' in html and '"skipped":1' in html
+ print('PASS install, hook command, uninstall, scan, privacy')
+
+finally: shutil.rmtree(d)
+
+
+
