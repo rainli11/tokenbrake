@@ -52,3 +52,7 @@ Restart Claude Code after uninstalling. Local counters remain under ~/.tokenbrak
 No network calls. Reports contain session hashes and usage aggregates. Treat them as private. Never submit transcripts, settings or real reports in public issues. Share synthetic reproductions with OS, Node and Claude Code versions.
 
 Run **python test.py** with Python 3.10+ and Node on PATH. Tests exercise concurrent subprocesses, configuration round trips, generated shell commands and synthetic logs. Live Claude Code integration still needs validation. Contributions with small test fixtures are welcome.
+
+## AI disclosure
+
+OpenAI Codex generated the initial implementation, documentation and tests. This alpha has been tested with synthetic data on Windows. Independent review and reports from real Claude Code sessions are welcome. Please keep private logs out of public issues.
