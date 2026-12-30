@@ -2,10 +2,10 @@ const fs=require('node:fs'),path=require('node:path')
 const {locate,parse,owned,config,matcher}=require('./settings.cjs')
 const {mkdir,root}=require('./state.cjs')
 const hook=require('./hook.cjs')
-const projects=path.join(process.env.CLAUDE_CONFIG_DIR||path.join(require('node:os').homedir(),'.claude'),'projects')
+const {projects}=require('./discovery.cjs')
 function doctor(project){
   let ok=true
-  if(process.platform==='win32')console.log('Desktop project directories:',require('./audit.cjs').desktop().length,'(scan --desktop)')
+  if(process.platform==='win32')console.log('Desktop project directories:',require('./discovery.cjs').desktop().length,'(scan --desktop)')
   console.log('Node',process.version,process.execPath)
   console.log(fs.existsSync(projects)?'Found logs directory':'Missing logs directory',projects)
   try{

@@ -33,12 +33,13 @@ function parse(raw,file){
     (obj.hooks&&'PreToolUse' in obj.hooks&&!Array.isArray(obj.hooks.PreToolUse)))throw Error(file+': invalid hooks structure')
   return obj
 }
-const owned=h=>h?.type==='command'&&typeof h.command==='string'&&/(?:^|\s)--tokenbrake-v[12](?:\s|$)/.test(h.command)
+const owned=h=>h?.type==='command'&&typeof h.command==='string'&&
+  /^(?:node|"[^"]*\/node(?:\.exe)?") "[^"]+\/cli\.cjs" hook [1-9]\d? --tokenbrake-v[12](?: \|\| exit 2)?$/.test(h.command)
 function plan(raw,file,action,limit){
   const settings=parse(raw,file),next=[],removed=[]
   settings.hooks??={}
   for(const entry of settings.hooks.PreToolUse||[]){
-    if(!Array.isArray(entry?.hooks)){next.push(entry);continue}
+    if(entry?.matcher!==matcher||!Array.isArray(entry?.hooks)){next.push(entry);continue}
     const keep=entry.hooks.filter(h=>!owned(h))
     if(keep.length===entry.hooks.length){next.push(entry);continue}
     removed.push(...entry.hooks.filter(owned))
@@ -51,30 +52,43 @@ function plan(raw,file,action,limit){
   if(!Object.keys(settings.hooks).length)delete settings.hooks
   return JSON.stringify(settings,null,2)+'\n'
 }
-function edit(action,limit,project,dry){
+function summary(raw,file){
+  const obj=parse(raw,file)
+  const caps=(obj.hooks?.PreToolUse||[]).flatMap(e=>e?.matcher===matcher&&Array.isArray(e.hooks)?
+    e.hooks.filter(owned).map(h=>h.command.match(/ hook (\d+) /)[1]):[])
+  return 'cap: '+(caps.join(', ')||'none')
+}
+function edit(action,limit,project,dry,selection){
   const file=locate(project),read=()=>fs.existsSync(file)?fs.readFileSync(file,'utf8'):null
   const raw=read(),folder=path.join(home,'backups',sessionKey(file))
-  const latest=fs.existsSync(folder)&&fs.readdirSync(folder).filter(n=>/^\d+-[a-f0-9-]+\.bak$/.test(n)).sort().pop()
+  const ids=fs.existsSync(folder)?fs.readdirSync(folder).filter(n=>/^\d+-[a-f0-9-]+\.bak$/.test(n)).sort():[]
+  const load=id=>fs.readFileSync(path.join(folder,id),'utf8')
+  if(action==='backups'){
+    for(const id of ids)console.log(id,summary(load(id),file),id===ids[0]?'earliest':'')
+    return
+  }
   let output
   if(action==='restore'){
-    if(!latest)throw Error('No backup for '+file)
-    output=fs.readFileSync(path.join(folder,latest),'utf8')
-    parse(output,file)
+    const id=selection==='original'?ids[0]:selection
+    if(!id||!ids.includes(id))throw Error('Choose restore --original or --id <filename> from backups')
+    const previous=parse(load(id),file)
+    // Restore only the managed handler. Preserve later changes to other settings.
+    const handler=(previous.hooks?.PreToolUse||[]).find(e=>e?.matcher===matcher&&e.hooks?.some(owned))?.hooks.find(owned)
+    output=handler?plan(raw,file,'install',handler.command.match(/ hook (\d+) /)[1]):plan(raw,file,'uninstall')
+    console.log('Selected',id)
   }else output=plan(raw,file,action,limit)
   if(output===raw)return console.log('No changes:',file)
-  console.log(file,action==='restore'?'Restore full settings from '+latest:
-    '\n- Previous TokenBrake handlers: '+(raw?.match(/--tokenbrake-v[12]/g)?.length||0)+'\n+ '+(action==='install'?config(limit).hooks[0].command:'No TokenBrake handler'))
+  console.log(file,'\n- '+summary(raw,file)+'\n+ '+summary(output,file))
   if(dry)return
   mkdir(path.dirname(file))
   mkdir(folder)
   const tmp=file+'.'+require('node:crypto').randomUUID()
   fs.writeFileSync(tmp,output,{flag:'wx',mode:0o600})
   try{
-    if(raw!==null){
-      const backup=path.join(folder,Date.now()+'-'+require('node:crypto').randomUUID()+'.bak')
-      fs.writeFileSync(backup,raw,{flag:'wx',mode:0o600})
-      console.log('Backup:',backup)
-    }
+    const stamp=Math.max(Date.now(),Number(ids.at(-1)?.split('-')[0]||0)+1)
+    const backup=path.join(folder,stamp+'-'+require('node:crypto').randomUUID()+'.bak')
+    fs.writeFileSync(backup,raw??'{}',{flag:'wx',mode:0o600})
+    console.log('Backup:',backup)
     if(locate(project)!==file||read()!==raw)throw Error('Settings changed. Retry.')
     fs.renameSync(tmp,file)
   }finally{fs.rmSync(tmp,{force:true})}

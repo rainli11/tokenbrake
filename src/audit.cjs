@@ -1,38 +1,9 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os')
 const {sessionKey:key,isDelegationTool,decide}=require('./policy.cjs')
 const {home,mkdir}=require('./state.cjs')
-const {projects}=require('./doctor.cjs')
+const {projects,desktop,files}=require('./discovery.cjs')
+const {records,normalize}=require('./records.cjs')
 const lines=file=>require('node:readline').createInterface({input:fs.createReadStream(file),crlfDelay:Infinity})
-function desktop(){
-  const roots=[]
-  if(!process.env.LOCALAPPDATA)return roots
-  function visit(dir,depth){
-    if(!depth){
-      const p=path.join(dir,'.claude','projects')
-      if(fs.existsSync(p))roots.push(p)
-      return
-    }
-    for(const entry of fs.readdirSync(dir,{withFileTypes:true}))
-      if(entry.isDirectory())visit(path.join(dir,entry.name),depth-1)
-  }
-  for(const name of ['Claude','Claude-3p']){
-    const dir=path.join(process.env.LOCALAPPDATA,name,'local-agent-mode-sessions')
-    try{if(fs.existsSync(dir))visit(dir,3)}catch(e){console.error('Desktop discovery:',e.code)}
-  }
-  return roots
-}
-function* files(p,stats,follow,visited){
-  try{
-    if(!follow&&fs.lstatSync(p).isSymbolicLink()){stats.links++;return}
-    const real=fs.realpathSync(p)
-    if(visited.has(real))return
-    visited.add(real)
-    const stat=fs.statSync(real)
-    if(stat.isDirectory()){
-      for(const name of fs.readdirSync(real))yield* files(path.join(real,name),stats,follow,visited)
-    }else if(stat.isFile()&&real.endsWith('.jsonl'))yield real
-  }catch{stats.failed++}
-}
 // Partition by identity, not session. Even a single long session can span all shards.
 function partition(dir,prefix){
   const buffers=new Map()
@@ -54,31 +25,6 @@ function partition(dir,prefix){
       }
     }
   }
-}
-function normalize(r){
-  const m=r?.message
-  if(r?.type!=='assistant')return
-  if(typeof r.sessionId!=='string'||!r.sessionId)return null
-  const id=key(r.sessionId), ts=Date.parse(r.timestamp),u=m?.usage
-  const fields=['input_tokens','output_tokens','cache_read_input_tokens','cache_creation_input_tokens']
-  const values=fields.map(k=>Number.isSafeInteger(u?.[k])&&u[k]>0?u[k]:0)
-  const tools=[]
-  for(const t of Array.isArray(m?.content)?m.content:[]){
-    if(t?.type!=='tool_use'||typeof t.id!=='string'||!t.id)continue
-    const name=['Agent','Task','Read','Write','Edit','Bash','Glob','Grep','WebFetch','WebSearch'].includes(t.name)?t.name:'Other'
-    tools.push([key(t.id),name,t.input==null?null:key(JSON.stringify([t.name,t.input]))])
-  }
-  const msg=typeof m?.id==='string'&&m.id?key(m.id):null
-  if(!msg&&!tools.length)return null
-  return [id,Number.isFinite(ts)?ts:null,typeof r.cwd==='string'?key(r.cwd):null,msg,values,tools]
-}
-function validCache(row){
-  const hex=v=>typeof v==='string'&&/^[a-f0-9]{16}$/.test(v)
-  const [id,t,p,m,counts,tools]=row
-  return hex(id)&&(t===null||Number.isFinite(new Date(t).getTime())&&typeof t==='number')&&
-    (p===null||hex(p))&&(m===null||hex(m))&&Array.isArray(counts)&&counts.length===4&&
-    counts.every(n=>Number.isSafeInteger(n)&&n>=0)&&Array.isArray(tools)&&
-    tools.every(([k,name,h])=>hex(k)&&typeof name==='string'&&/^[A-Za-z]{1,20}$/.test(name)&&(h===null||hex(h)))
 }
 async function aggregate(events,patterns,groups){
   for(const file of events.parts()){
@@ -125,50 +71,22 @@ async function audit(source,options={}){
   try{
     for(const root of roots)for(const file of files(root,stats,follow,visited)){
       stats.logs++
-      let tmp,fd
       try{
-        const st=fs.statSync(file)
-        const dest=path.join(home,'cache-v1',key(file+':'+st.size+':'+st.mtimeMs)+'.cache')
-        const use=cache&&!names&&fs.existsSync(dest)
-        if(use)stats.cached++
-        else if(cache&&!names){
-          mkdir(path.dirname(dest))
-          tmp=dest+'.'+require('node:crypto').randomUUID()
-          fd=fs.openSync(tmp,'wx',0o600)
-        }
-        let buffer=''
-        for await(const line of lines(use?dest:file)){
-          if(!line.trim())continue
-          let r,a
-          try{r=JSON.parse(line);a=use?r:normalize(r)}catch{a=null}
-          if(a===undefined)continue
-          if(fd!==undefined){
-            buffer+=JSON.stringify(a)+'\n'
-            if(buffer.length>65536){fs.writeSync(fd,buffer);buffer=''}
-          }
-          if(!a){stats.skipped++;continue}
-          if(use&&!validCache(a))throw Error('Invalid cached data')
+        for await(const a of records(file,{cache,names},stats)){
           const [id,t,project,msg,values,tools]=a
           if(t===null)stats.undated++
           if(!all&&(t===null||t>now||now-t>days*86400000))continue
-          if(!groups.has(id))groups.set(id,{id,project:'â€”',first:null,last:null,messages:0,input:0,output:0,read:0,write:0,calls:0,delegationRepeats:0,toolRepeats:0,patterns:[]})
+          if(!groups.has(id))groups.set(id,{id,project:'¡ª',first:null,last:null,messages:0,input:0,output:0,read:0,write:0,calls:0,delegationRepeats:0,toolRepeats:0,patterns:[]})
           const g=groups.get(id)
-          if(project&&g.project==='â€”')g.project=names?r.cwd.split(/[\\/]/).filter(Boolean).pop()?.slice(0,60)||'â€”':project.slice(0,8)
+          if(project&&g.project==='¡ª')g.project=names?project:project.slice(0,8)
           if(t!==null){g.first=Math.min(t,g.first??t);g.last=Math.max(t,g.last??t)}
           if(msg)events.add(msg,[id,'m',msg,values])
           for(const [k,name,fingerprint] of tools)events.add(k,[id,'t',k,[name,fingerprint]])
         }
-        if(fd!==undefined){
-          fs.writeSync(fd,buffer);fs.closeSync(fd);fd=undefined
-          fs.renameSync(tmp,dest);tmp=undefined
-        }
       }catch(e){
         if(['ENOSPC','ENOMEM'].includes(e.code))throw e
         stats.failed++
-        console.error('Partial scan:',e.code||'invalid record')
-      }finally{
-        if(fd!==undefined)fs.closeSync(fd)
-        if(tmp)fs.rmSync(tmp,{force:true})
+        console.error('Partial scan:',file,e.code||'invalid record')
       }
     }
     await aggregate(events,patterns,groups)

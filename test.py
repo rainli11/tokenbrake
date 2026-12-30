@@ -23,7 +23,7 @@ try:
  try: run('grant',key,'1')
  except subprocess.CalledProcessError: pass
  else: raise AssertionError('non-interactive grant allowed')
- (d/'sessions'/key/'extra-test').touch()
+ (d/'sessions'/key/('extra-'+str(uuid.uuid4()))).touch()
  assert not call(23) and call(24,'a','Task')
  assert key in run('status') and json.loads(run('config'))['hooks']['PreToolUse']
  assert all(b'PRIVATE' not in p.read_bytes() for p in pathlib.Path(d).rglob('*') if p.is_file())
@@ -46,8 +46,8 @@ try:
   assert bool(out)==bool(i)
  subprocess.check_call(['node',str(app),'uninstall'],cwd=d,env=dict(os.environ,BRAKE_HOME=str(d)))
  assert json.loads(cfg.read_text())==old
- subprocess.check_call(['node',str(app),'restore'],cwd=d,env=dict(os.environ,BRAKE_HOME=str(d)))
- assert json.loads(cfg.read_text())['hooks']['PreToolUse'][-1]==handlers[-1]
+ subprocess.check_call(['node',str(app),'restore','--original'],cwd=d,env=dict(os.environ,BRAKE_HOME=str(d)))
+ assert json.loads(cfg.read_text())==old
  record=json.loads((app.parent/'example.jsonl').read_text().splitlines()[0])
  record['timestamp']=datetime.datetime.now(datetime.timezone.utc).isoformat()
  record['message']['content'][0]['input']='SECRET TEST'

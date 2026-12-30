@@ -5,7 +5,7 @@ const {doctor}=require('./doctor.cjs')
 const help=`TokenBrake • Agent/Task call limits, not token budgets
   scan [path | --desktop | --demo] [days] [--all] [--cap N] [--names] [--cache] [--follow-symlinks]
   replay <path> [cap] [--days N | --all]
-  install [cap] | uninstall | restore [--project DIR] [--dry-run]
+  install [cap] | uninstall | restore (--original | --id FILE) | backups [--project DIR] [--dry-run]
   doctor [--project DIR] | config [cap] | status | grant <session> <1-99>
   clean [days] [--apply] | demo | help
 Default cap 2 (1–99), window 30 days. Use --all for undated logs.`
@@ -19,7 +19,7 @@ module.exports=async function main(cmd,args){
   const allowed={
     scan:['--names','--all','--cache','--follow-symlinks','--days','--cap'],
     replay:['--days','--all','--cap','--cache','--follow-symlinks'],
-    install:['--project','--dry-run'],uninstall:['--project','--dry-run'],restore:['--project','--dry-run'],
+    install:['--project','--dry-run'],uninstall:['--project','--dry-run'],restore:['--project','--dry-run','--id','--original'],backups:['--project'],
     doctor:['--project'],clean:['--apply']
   }
   for(let i=0;i<args.length;i++){
@@ -27,7 +27,7 @@ module.exports=async function main(cmd,args){
     if(!a.startsWith('--')||['--demo','--desktop'].includes(a)){pos.push(a);continue}
     if(!allowed[cmd]?.includes(a))throw Error('Unexpected option '+a)
     opt[a]=true
-    if(['--days','--cap','--project'].includes(a)){
+    if(['--days','--cap','--project','--id'].includes(a)){
       if(!args[++i]||args[i].startsWith('--'))throw Error('Missing value for '+a)
       opt[a]=args[i]
     }
@@ -47,7 +47,8 @@ module.exports=async function main(cmd,args){
     if(result.failed)process.exitCode=1
     return
   }
-  if(['install','uninstall','restore'].includes(cmd))return settings.edit(cmd,arg,opt['--project'],opt['--dry-run'])
+  if(opt['--id']&&opt['--original'])throw Error('Choose one backup')
+  if(['install','uninstall','restore','backups'].includes(cmd))return settings.edit(cmd,arg,opt['--project'],opt['--dry-run'],opt['--original']?'original':opt['--id'])
   if(cmd==='config')return console.log(JSON.stringify({hooks:{PreToolUse:[settings.config(arg)]}},null,2))
   if(cmd==='doctor')return doctor(opt['--project'])
   if(cmd==='grant')return state.grant(arg,value)
