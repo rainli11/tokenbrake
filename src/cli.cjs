@@ -7,7 +7,7 @@ const help=`TokenBrake • Agent/Task call limits, not token budgets
   replay <path> [cap] [--days N | --all]
   install [cap] | uninstall | restore (--original | --id FILE) | backups [--project DIR] [--dry-run]
   doctor [--project DIR] | config [cap] | status | grant <session> <1-99>
-  clean [days] [--apply] | demo | help
+  history [days] | clean [days] [--apply] | demo | help
 Default cap 2 (1–99), window 30 days. Use --all for undated logs.`
 function positive(v){
   if(!/^[1-9]\d{0,3}$/.test(String(v)))throw Error('Days must be 1–9999')
@@ -33,7 +33,7 @@ module.exports=async function main(cmd,args){
     }
   }
   const [arg,value]=pos
-  if(pos.length>({scan:2,replay:2,grant:2,config:1,install:1,clean:1}[cmd]||0))throw Error(help)
+  if(pos.length>({scan:2,replay:2,grant:2,config:1,install:1,clean:1,history:1}[cmd]||0))throw Error(help)
   if(cmd==='scan'||cmd==='replay'){
     const scan=cmd==='scan'
     if(!scan&&!arg)throw Error(help)
@@ -53,6 +53,11 @@ module.exports=async function main(cmd,args){
   if(cmd==='doctor')return doctor(opt['--project'])
   if(cmd==='grant')return state.grant(arg,value)
   if(cmd==='clean')return state.clean(positive(arg??90),opt['--apply'])
+  if(cmd==='history'){
+    const rows=require('./history.cjs').read(positive(arg??7))
+    console.table(rows.map(r=>({...r,time:new Date(r.time).toISOString()})))
+    return
+  }
   if(cmd==='status'){
     console.table(state.list())
     console.log('Counters only. Run doctor in the project to inspect installation.')

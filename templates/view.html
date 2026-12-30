@@ -11,9 +11,9 @@ summary{cursor:pointer;color:#9be9bd}summary:hover{text-decoration:underline}det
 </style><main><header><span><small>▰ ▰</small> TokenBrake</span><small id="tag"></small></header>
 <h1>Delegation audit</h1><p>Agent / Task request limits only · Token totals are informational. Shell access can bypass local controls.</p><p id="scope"></p><section id="metrics"></section>
 <div class="panel"><div class="line"><h2>Session breakdown</h2><label>Simulate cap <input id="cap" type="range" min="1" max="99" value="2"> <b id="num"></b></label></div>
-<div class="actions"><span id="hint" role="status"></span><select id="sort" aria-label="Sort sessions"><option value="calls">Most agents</option><option value="total">Most tokens</option><option value="repeats">Most repeats</option><option value="last">Most recent</option></select><label><input id="filter" type="checkbox"> Over cap only</label><button id="export">Export CSV</button></div>
-<table><thead><tr><th>Project / Session</th><th>Messages</th><th>Agents</th><th>Agent repeats</th><th>Other repeats</th><th>Tokens</th><th>Over</th></tr></thead><tbody id="body"></tbody></table></div>
-<p>Expand a session to inspect its time range and repeated inputs. Simulated over ignores grants and actual hook decisions. Totals include cache reads and writes. Repeats count identical tool inputs within a session. Review them before assuming waste. The slider replays historical requests without changing any settings. A request over the cap may be legitimate.</p></main>
+<div class="actions"><span id="hint" role="status"></span><select id="sort" aria-label="Sort sessions"><option value="calls">Most agents</option><option value="total">Raw tokens (unweighted)</option><option value="input">Input</option><option value="output">Output</option><option value="read">Cache read</option><option value="write">Cache write</option><option value="denied">Denied</option><option value="unmatched">Unmatched</option><option value="repeats">Most repeats</option><option value="last">Most recent</option></select><label><input id="filter" type="checkbox"> Over cap only</label><button id="export">Export CSV</button></div>
+<table><thead><tr><th>Project / Session</th><th>Messages</th><th>Agents</th><th>Agent repeats</th><th>Other repeats</th><th>Tokens</th><th>Over</th></tr></thead><tbody id="body"></tbody></table><div class="line"><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></div></div>
+<p>Expand a session to inspect its time range and repeated inputs. Window-only simulation excludes grants, prior activity and actual decisions. Unmatched calls may predate installation or lack a history record. Exact repeats only. Raw tokens are not cost. Totals include cache reads and writes. Repeats count identical tool inputs within a session. Review them before assuming waste. The slider replays historical requests without changing any settings. A request over the cap may be legitimate.</p></main>
 <script>
 const data=DATA_HERE
 const esc=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
@@ -22,7 +22,7 @@ const $=id=>document.getElementById(id),fmt=n=>n.toLocaleString('en-US')
 $('tag').textContent=data.demo?'SYNTHETIC DEMO':'LOCAL ONLY · '+(data.all?'ALL DATES':data.days+' DAYS')
 $('scope').textContent=data.rows.length+' sessions  /  '+data.logs+' files  /  '+data.skipped+' skipped records / '+data.failed+' failed / '+data.undated+' undated / '+data.links+' links skipped'
 $('cap').value=data.limit
-let visible=[]
+let visible=[],page=0,frame
 function draw(){
  const cap=Number($('cap').value),sum=f=>data.rows.reduce((a,r)=>a+f(r),0)
  $('num').textContent=cap
@@ -32,23 +32,31 @@ function draw(){
  visible.sort((a,b)=>b[field]-a[field])
  const count=data.rows.filter(r=>r.calls>cap).length
  $('hint').textContent=count+' of '+data.rows.length+' sessions over cap'
- $('body').innerHTML=visible.map(r=>{
+ const pages=Math.max(1,Math.ceil(visible.length/50))
+ page=Math.min(page,pages-1)
+ $('page').textContent=(page+1)+' / '+pages
+ $('prev').disabled=page===0
+ $('next').disabled=page>=pages-1
+ $('body').innerHTML=visible.slice(page*50,page*50+50).map(r=>{
    const patterns=r.patterns.map(p=>esc(p.name)+' · '+esc(p.hash)+' × '+p.n).join('<br>')
-   const info='<details><summary>'+esc(r.project)+' / '+esc(r.id)+'</summary><p>UTC '+utc(r.first)+' — '+utc(r.last)+'</p><p>Input '+fmt(r.input)+' · Output '+fmt(r.output)+'<br>Cache read '+fmt(r.read)+' · Write '+fmt(r.write)+'</p><p>'+(patterns||'No repeated inputs')+'</p></details>'
+   const info='<details><summary>'+esc(r.project)+' / '+esc(r.id)+'</summary><p>Hook matches · admitted '+r.admitted+' / denied '+r.denied+' / unmatched '+r.unmatched+'</p><p>UTC '+utc(r.first)+' — '+utc(r.last)+'</p><p>Input '+fmt(r.input)+' · Output '+fmt(r.output)+'<br>Cache read '+fmt(r.read)+' · Write '+fmt(r.write)+'</p><p>'+(patterns||'No repeated inputs')+'</p></details>'
    return '<tr><td>'+info+'<time>'+utc(r.last)+'</time></td>'+[r.messages,r.calls,r.delegationRepeats,r.toolRepeats,r.total].map(v=>'<td>'+fmt(v)+'</td>').join('')+'<td><b>'+Math.max(0,r.calls-cap)+'</b></td></tr>'
  }).join('')||'<tr><td colspan="7">No sessions above this cap.</td></tr>'
  $('export').disabled=!visible.length
 }
 $('export').onclick=()=>{
  const cap=Number($('cap').value)
- const csv=['session,first_utc,last_utc,messages,total,input,output,cache_read,cache_write,agents,agent_repeats,other_repeats,cap,over',
-   ...visible.map(r=>[r.id,utc(r.first),utc(r.last),r.messages,r.total,r.input,r.output,r.read,r.write,r.calls,r.delegationRepeats,r.toolRepeats,cap,Math.max(0,r.calls-cap)].join(','))]
+ const csv=['session,first_utc,last_utc,messages,total,input,output,cache_read,cache_write,agents,agent_repeats,other_repeats,admitted,denied,unmatched,cap,over',
+   ...visible.map(r=>[r.id,utc(r.first),utc(r.last),r.messages,r.total,r.input,r.output,r.read,r.write,r.calls,r.delegationRepeats,r.toolRepeats,r.admitted,r.denied,r.unmatched,cap,Math.max(0,r.calls-cap)].join(','))]
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([csv.join('\r\n')],{type:'text/csv'}))
  a.download='tokenbrake-cap-'+cap+'.csv'
  a.click()
  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
-$('filter').onchange=$('sort').onchange=$('cap').oninput=draw
+$('prev').onclick=()=>{page--;draw()}
+$('next').onclick=()=>{page++;draw()}
+$('filter').onchange=$('sort').onchange=()=>{page=0;draw()}
+$('cap').oninput=()=>{page=0;cancelAnimationFrame(frame);frame=requestAnimationFrame(draw)}
 draw()
 </script></html>

@@ -17,9 +17,22 @@ function doctor(project){
     if(obj.disableAllHooks||entries.length!==1||e.matcher!==matcher||!n||h.command!==config(n).hooks[0].command||h.async)throw Error('Missing, disabled, duplicate or stale handler. Reinstall and check /hooks.')
     console.log('OK Project hook, cap',n)
   }catch(e){ok=false;console.error(e.message)}
+  const {read,journal}=require('./history.cjs')
+  const recent=read(30)
+  console.log('Last local decision (30d):',recent.length?new Date(recent.at(-1).time).toISOString():'none')
+  if(fs.existsSync(path.join(journal,'active.lock'))||fs.existsSync(path.join(journal,'incomplete'))){
+    ok=false;console.error('Active lock or incomplete history. Check state before resuming.')
+  }
   mkdir(root)
+  const sessions=new Set(fs.readdirSync(root))
+  const missing=new Set(recent.filter(r=>r.decision==='ALLOW'&&!sessions.has(r.session)).map(r=>r.session))
+  if(missing.size)console.warn('Missing session directories (possibly cleaned):',missing.size)
   const d=fs.mkdtempSync(path.join(root,'doctor-'))
   try{
+    const source=path.join(d,'probe')
+    fs.writeFileSync(source,'')
+    try{fs.linkSync(source,source+'.link')}
+    catch(e){throw Error('Hard links unavailable: '+e.code+'. Use a local hard-link-capable BRAKE_HOME.')}
     const probe=(id,name='Agent')=>hook(JSON.stringify({tool_name:name,session_id:'test',tool_use_id:id}),1,d,true)
     if(probe('one')||!probe('two')?.startsWith('Delegation limit')||probe('three','Read'))throw Error('Synthetic policy test failed')
     console.log('OK State, synthetic block and passthrough. Live client unverified.')
