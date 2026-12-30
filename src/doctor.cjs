@@ -4,7 +4,9 @@ const {mkdir,root}=require('./state.cjs')
 const hook=require('./hook.cjs')
 const {projects}=require('./discovery.cjs')
 function doctor(project){
-  let ok=true
+  let ok=true,installedCap
+  const limits=require('./budget.cjs').load()
+  console.log('Optional limits:',Object.keys(limits).join(', ')||'none')
   if(process.platform==='win32')console.log('Desktop project directories:',require('./discovery.cjs').desktop().length,'(scan --desktop)')
   console.log('Node',process.version,process.execPath)
   console.log(fs.existsSync(projects)?'Found logs directory':'Missing logs directory',projects)
@@ -15,10 +17,18 @@ function doctor(project){
     const {e,h}=entries[0]||{}
     const n=h?.command.match(/ hook (\d+) /)?.[1]
     if(obj.disableAllHooks||entries.length!==1||e.matcher!==matcher||!n||h.command!==config(n).hooks[0].command||h.async)throw Error('Missing, disabled, duplicate or stale handler. Reinstall and check /hooks.')
+    installedCap=Number(n)
     console.log('OK Project hook, cap',n)
   }catch(e){ok=false;console.error(e.message)}
-  const {read,journal}=require('./history.cjs')
+  const {read,journal,projectKey}=require('./history.cjs')
   const recent=read(30)
+  const projectId=projectKey(project)
+  const last=recent.filter(r=>r.project===projectId).at(-1)
+  if(!last)console.warn('No recorded decisions for this project in 30 days')
+  else if(last.cap!==installedCap||last.policy!==require('./policy.cjs').sessionKey(JSON.stringify(limits)))
+    console.warn('Policy differs from last recorded project decision')
+  if(!recent.length&&fs.existsSync(root)&&fs.readdirSync(root).some(n=>/^[a-f0-9]{16}$/.test(n)))
+    console.warn('Existing state but no recent history. Check retention or upgrades.')
   console.log('Last local decision (30d):',recent.length?new Date(recent.at(-1).time).toISOString():'none')
   if(fs.existsSync(path.join(journal,'active.lock'))||fs.existsSync(path.join(journal,'incomplete'))){
     ok=false;console.error('Active lock or incomplete history. Check state before resuming.')

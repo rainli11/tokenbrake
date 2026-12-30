@@ -4,7 +4,7 @@ function render(data){
   return fs.readFileSync(path.join(__dirname,'../templates/view.html'),'utf8').replace('DATA_HERE',()=>payload)
 }
 function report(data){
-  const file=data.demo&&!fs.existsSync('preview.html')?'preview.html':'tokenbrake-'+Date.now()+'.html'
+  const file='tokenbrake-'+Date.now()+'.html'
   fs.writeFileSync(file,render(data),{mode:0o600,flag:'wx'})
   console.log(file)
 }

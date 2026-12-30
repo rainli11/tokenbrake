@@ -2,12 +2,12 @@ const fs=require('node:fs'),path=require('node:path')
 const {cap}=require('./policy.cjs')
 const state=require('./state.cjs'), settings=require('./settings.cjs')
 const {doctor}=require('./doctor.cjs')
-const help=`TokenBrake • Agent/Task call limits, not token budgets
+const help=`TokenBrake • Agent/Task limits and optional observed-usage cutoffs
   scan [path | --desktop | --demo] [days] [--all] [--cap N] [--names] [--cache] [--follow-symlinks]
   replay <path> [cap] [--days N | --all]
   install [cap] | uninstall | restore (--original | --id FILE) | backups [--project DIR] [--dry-run]
   doctor [--project DIR] | config [cap] | status | grant <session> <1-99>
-  history [days] | clean [days] [--apply] | demo | help
+  limits | history [days] | clean [days] [--apply] | demo | help
 Default cap 2 (1–99), window 30 days. Use --all for undated logs.`
 function positive(v){
   if(!/^[1-9]\d{0,3}$/.test(String(v)))throw Error('Days must be 1–9999')
@@ -53,6 +53,11 @@ module.exports=async function main(cmd,args){
   if(cmd==='doctor')return doctor(opt['--project'])
   if(cmd==='grant')return state.grant(arg,value)
   if(cmd==='clean')return state.clean(positive(arg??90),opt['--apply'])
+  if(cmd==='limits'){
+    const budget=require('./budget.cjs')
+    console.log(budget.file,JSON.stringify(budget.load(),null,2))
+    return
+  }
   if(cmd==='history'){
     const rows=require('./history.cjs').read(positive(arg??7))
     console.table(rows.map(r=>({...r,time:new Date(r.time).toISOString()})))

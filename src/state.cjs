@@ -60,12 +60,12 @@ function list(folder=root){
   }
   return rows.sort((a,b)=>b.updated.localeCompare(a.updated))
 }
-async function grant(key,value){
+async function grant(key,value,input=process.stdin,output=process.stdout){
   const n=cap(value)
   if(!value||!valid(key)||!fs.existsSync(path.join(root,key)))throw Error('Use grant <session> <1-99>')
   inspect(key)
-  if(!process.stdin.isTTY||!process.stdout.isTTY)throw Error('Grant requires a human at an interactive terminal')
-  const rl=require('node:readline/promises').createInterface({input:process.stdin,output:process.stdout})
+  if(!input.isTTY||!output.isTTY)throw Error('Grant requires a human at an interactive terminal')
+  const rl=require('node:readline/promises').createInterface({input,output})
   try{
     if(await rl.question('Add '+n+' slots to '+key+'? Type GRANT: ')!=='GRANT')throw Error('Cancelled')
     for(let i=0;i<n;i++)fs.writeFileSync(path.join(root,key,'extra-'+randomUUID()),'',{flag:'wx',mode:0o600})

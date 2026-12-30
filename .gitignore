@@ -6,3 +6,4 @@ tokenbrake-*.html
 !example.jsonl
 !sample.jsonl
 *.tgz
+preview.html

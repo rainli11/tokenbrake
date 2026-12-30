@@ -1,4 +1,4 @@
-import concurrent.futures as cf, tempfile, subprocess, os, json, pathlib
+import concurrent.futures as cf, subprocess, os, json, pathlib
 app=pathlib.Path(__file__).with_name('cli.cjs')
 import uuid, shutil
 d=app.parent/uuid.uuid4().hex
@@ -8,28 +8,42 @@ try:
   return subprocess.check_output(['node',str(app),*args],input=json.dumps(data).encode(),env=dict(os.environ,BRAKE_HOME=str(d))).decode()
  def call(i,s='a',tool='Agent'):
   return run('hook',data=dict(session_id=s,tool_name=tool,tool_use_id=str(i),tool_input=dict(prompt='PRIVATE')))
- with cf.ThreadPoolExecutor(16) as pool:
-  rows=list(pool.map(call,range(16)))
- with cf.ThreadPoolExecutor(12) as pool:
-  assert not any(pool.map(lambda _:call(50,'retry'),range(12)))
- assert not call(51,'retry') and call(52,'retry')
- assert rows.count('')==2,rows[:2]
- denied=[json.loads(r)['hookSpecificOutput'] for r in rows if r]
- assert all(r['permissionDecision']=='deny' for r in denied)
- assert not call(rows.index('')) and not call(21,'b') and not call(22,'a','Read')
- import hashlib
- key=hashlib.sha256(b'a').hexdigest()[:16]
- assert key not in str(denied)
- try: run('grant',key,'1')
- except subprocess.CalledProcessError: pass
- else: raise AssertionError('non-interactive grant allowed')
- (d/'sessions'/key/('extra-'+str(uuid.uuid4()))).touch()
- assert not call(23) and call(24,'a','Task')
- assert key in run('status') and json.loads(run('config'))['hooks']['PreToolUse']
- assert all(b'PRIVATE' not in p.read_bytes() for p in pathlib.Path(d).rglob('*') if p.is_file())
- print('PASS 16 concurrent, retry, isolation, unrelated tool, grant, Task, privacy, config')
+ def check_concurrency():
+  with cf.ThreadPoolExecutor(16) as pool:
+   rows=list(pool.map(call,range(16)))
+  with cf.ThreadPoolExecutor(12) as pool:
+   assert not any(pool.map(lambda _:call(50,'retry'),range(12)))
+  assert not call(51,'retry') and call(52,'retry')
+  assert rows.count('')==2,rows[:2]
+  denied=[json.loads(r)['hookSpecificOutput'] for r in rows if r]
+  assert all(r['permissionDecision']=='deny' for r in denied)
+  assert not call(rows.index('')) and not call(21,'b') and not call(22,'a','Read')
+  import hashlib
+  key=hashlib.sha256(b'a').hexdigest()[:16]
+  assert key not in str(denied)
+  try: run('grant',key,'1')
+  except subprocess.CalledProcessError: pass
+  else: raise AssertionError('non-interactive grant allowed')
+  (d/'sessions'/key/('extra-'+str(uuid.uuid4()))).touch()
+  assert not call(23) and call(24,'a','Task')
+  assert key in run('status') and json.loads(run('config'))['hooks']['PreToolUse']
+  assert all(b'PRIVATE' not in p.read_bytes() for p in pathlib.Path(d).rglob('*') if p.is_file())
+  print('PASS 16 concurrent, retry, isolation, unrelated tool, grant, Task, privacy, config')
 
- import re, datetime
+  return key
+ key=check_concurrency()
+ def check_global_budget():
+  folder=d/'shared'
+  folder.mkdir()
+  (folder/'limits.json').write_text('{"globalDailyCalls":3}')
+  def attempt(i):
+   return subprocess.check_output(['node',str(app),'hook','9'],env=dict(os.environ,BRAKE_HOME=str(folder)),input=json.dumps(dict(session_id=str(i),tool_name='Task',tool_use_id='t')).encode())
+  with cf.ThreadPoolExecutor(12) as pool:
+   results=list(pool.map(attempt,range(12)))
+  assert results.count(b'')==3
+  assert sum(b'globalDailyCalls' in r for r in results)==9
+ check_global_budget()
+ import datetime
  cfg=d/'.claude'/'settings.local.json'
  cfg.parent.mkdir()
  (d/'.git').mkdir()
@@ -69,6 +83,3 @@ try:
  print('PASS install, hook command, uninstall, scan, privacy')
 
 finally: shutil.rmtree(d)
-
-
-

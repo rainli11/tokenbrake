@@ -53,3 +53,24 @@ test('canonical fingerprints and corrupt cache recovery',async()=>{
   assert.equal((await audit(file,opt)).cached,1)
   assert.equal((await audit(file,{...opt,names:true})).rows[0].project,'example')
 })
+
+test('confirmed grant only touches the requested healthy session',async t=>{
+  state.reserve(event(9,'grant'),1)
+  const id=sessionKey('grant')
+  t.mock.method(require('node:readline/promises'),'createInterface',()=>({question:async()=>'GRANT',close(){}}))
+  await state.grant(id,2,{isTTY:true},{isTTY:true})
+  assert.equal(state.inspect(id).extra,2)
+})
+test('desktop discovery and optional symlink traversal',async t=>{
+  const old=process.env.LOCALAPPDATA
+  process.env.LOCALAPPDATA=home
+  t.after(()=>{if(old===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=old})
+  const src=path.join(home,'Claude-3p','local-agent-mode-sessions','a','b','c','.claude','projects')
+  fs.mkdirSync(src,{recursive:true})
+  fs.copyFileSync(path.resolve(__dirname,'../sample.jsonl'),path.join(src,'file.jsonl'))
+  assert.equal((await audit('--desktop',{all:true})).rows[0].calls,5)
+  const link=path.join(home,'link')
+  try{fs.symlinkSync(src,link,'junction')}catch(e){if(e.code==='EPERM')return t.skip('No link permission');throw e}
+  await assert.rejects(audit(link,{all:true}),/links/)
+  assert.equal((await audit(link,{all:true,follow:true})).rows[0].calls,5)
+})

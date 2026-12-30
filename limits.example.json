@@ -1,0 +1,6 @@
+{
+  "projectDailyCalls": 30,
+  "globalDailyCalls": 100,
+  "dailyObservedTokens": 3000000,
+  "burst": { "calls": 5, "seconds": 60 }
+}

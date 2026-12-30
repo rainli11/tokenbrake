@@ -14,7 +14,7 @@ function read(days=30,now=Date.now(),strict=false){
         const r=JSON.parse(line)
         if(!Number.isSafeInteger(r.time)||!['ALLOW','DENY','RETRY'].includes(r.decision)||
           ![r.session,r.request,r.project].every(x=>typeof x==='string'&&/^[0-9a-f]{16}$/.test(x)))throw Error('Invalid history')
-        if(r.time>=now-days*86400000)rows.push(r)
+        if(r.time>=now-days*86400000&&r.time<=now)rows.push(r)
       }catch(e){
         if(strict)throw e
         console.error('Incomplete history:',name)
@@ -47,16 +47,32 @@ function locked(fn){
     try{fs.rmdirSync(lock)}catch(e){console.error('TokenBrake: check active.lock',e.code)}
   }
 }
-function record(event,limit,now=Date.now()){
+function record(event,limit,now){
+  const budget=require('./budget.cjs')
+  const limits=budget.load()
+  let snapshot,unavailable=false
+  if(limits.dailyObservedTokens){
+    try{snapshot=budget.observe(event.transcript_path,now??Date.now())}
+    catch{unavailable=true}
+  }
   return locked(()=>{
+    now??=Date.now()
+    const incomplete=path.join(journal,'incomplete')
+    if(fs.existsSync(incomplete))throw Error('Incomplete history')
     const session=key(event.session_id),request=key(event.tool_use_id)
     const project=projectKey(event.cwd)
     const file=path.join(journal,day(now)+'.jsonl')
     const rows=read(1,now,true)
     const previous=rows.some(r=>r.session===session&&r.request===request&&r.decision==='ALLOW')
-    const row={time:now,session,request,project,tool:event.tool_name}
+    const row={time:now,session,request,project,tool:event.tool_name,cap:limit,policy:key(JSON.stringify(limits)),...snapshot}
     let reason
-    if(!previous&&!reserve(event,limit))reason='session'
+    if(!previous){
+      reason=unavailable?'transcript unavailable':budget.check(limits,rows,row)
+      if(!reason){
+        try{if(!reserve(event,limit))reason='session'}
+        catch{reason='state unavailable'}
+      }
+    }
     row.decision=reason?'DENY':previous?'RETRY':'ALLOW'
     row.reason=reason||'ok'
     try{fs.appendFileSync(file,JSON.stringify(row)+'\n',{mode:0o600})}
