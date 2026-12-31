@@ -4,7 +4,7 @@
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-:root{--ink:#17232b;--muted:#586971;--rule:#dce2e4;--accent:#007562}
+:root{--ink:#17232b;--muted:#586971;--rule:#dce2e4;--control:#cdd6d7;--accent:#007562}
 body{margin:0;background:#fbfcfa;color:var(--ink);font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
 header{border-bottom:1px solid var(--rule)}
 header div,main{width:min(1160px,92%);margin:auto}
@@ -15,7 +15,7 @@ header strong{font-size:20px;letter-spacing:-.7px}
 .logo:after{content:'';width:5px;background:var(--accent)}
 .push,#showFocus{margin-left:auto}
 button,input,select{font:inherit;color:inherit;accent-color:var(--accent)}
-button,select,input[type=number]{background:transparent;border:1px solid #cdd6d7;border-radius:5px;padding:6px 11px}
+button,select,input[type=number]{background:transparent;border:1px solid var(--control);border-radius:5px;padding:6px 11px}
 button,summary,select{cursor:pointer}
 button:hover,select:hover{color:var(--accent);border-color:var(--accent)}
 button:disabled{opacity:.4;cursor:default}
@@ -41,8 +41,13 @@ section,aside,.plot,.totals{min-width:0}
 .bar.sparse:after,.bar.sparse:before{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px}
 .bar.sparse:after{content:attr(data-date);top:calc(100% + 7px);color:var(--muted)}
 .bar.sparse:before{content:attr(data-value);bottom:calc(100% + 5px);color:var(--ink);font-weight:600}
-#point{margin-top:32px;font-weight:650;color:var(--accent)}
-#trend{margin-top:3px}
+.chartReadout{margin-top:30px;position:relative}#point{font-weight:650;color:var(--accent)}
+#legendToggle{color:var(--muted);font-size:13px;padding:5px 0;border:0}
+#legendToggle::before{content:'';display:inline-block;background:var(--ink);width:16px;height:3px;vertical-align:middle;margin-right:6px}
+#trend{position:absolute;right:0;bottom:100%;z-index:2;background:var(--ink);color:white;padding:10px 14px;border-radius:4px;width:min(290px,100%)}
+#impact small{font-weight:400;text-wrap:balance}#impact{text-wrap:balance}
+#coverage:empty,#price:empty,#scope:empty{display:none}
+@media(max-width:430px){#budgetPanel{padding:0}.chartReadout{gap:4px}#point,#legendToggle{font-size:12px}.totals strong{font-size:18px}.totals{column-gap:8px}}
 .totals{display:flex;flex-direction:column;justify-content:center}
 .totals>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .totals strong{font-size:26px;letter-spacing:-1px}
@@ -82,12 +87,12 @@ footer{border-top:1px solid var(--rule);padding:18px 0;font-size:12px}
 dialog{max-width:min(480px,92vw);border:1px solid var(--rule);border-radius:6px;padding:24px;color:var(--ink)}
 dialog::backdrop{background:#17232b70}dialog p{margin:12px 0}
 #budgetPanel{padding:0}#quotaFields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:22px 0 14px}
-#budgetPanel input:not([hidden]){display:block;width:100%;text-align:left;border-radius:5px;padding:10px 12px;border:1px solid #cfd9e2;margin:6px 0;font:inherit;min-width:0}
+#budgetPanel input:not([hidden]){display:block;width:100%;text-align:left;border-radius:5px;padding:10px 12px;border:1px solid var(--control);margin:6px 0;font:inherit;min-width:0}
 #budgetPanel label{font-size:13px;font-weight:600;min-width:0}#budgetPanel small{font-weight:400}
 .rate{display:grid;grid-template-columns:2fr repeat(4,1fr) auto;align-items:end;gap:12px;margin:16px 0}
-.rate button{margin-bottom:6px}.intro{margin-top:8px}hr{border:none;border-top:1px solid #e5e9ef;margin:24px 0}.budgetActions{margin-top:18px}
+.rate button{margin-bottom:6px}.intro{margin-top:8px}hr{border:none;border-top:1px solid var(--rule);margin:24px 0}.budgetActions{margin-top:18px}
 #changes{max-height:45vh;overflow:auto;overflow-wrap:anywhere}#changes div,#limitMsg:not(:empty){padding:10px 14px;background:#eaf4f3;border-radius:5px;margin:10px 0}
-@media(max-width:790px){#quotaFields,.rate{grid-template-columns:1fr 1fr;gap:10px}.rate label:first-child{grid-column:1/-1}.rate{padding:10px 0;border-bottom:1px solid #ddd}#budgetPanel{padding:16px}}
+@media(max-width:790px){#quotaFields,.rate{grid-template-columns:1fr 1fr;gap:10px}.rate label:first-child{grid-column:1/-1}.rate{padding:10px 0;border-bottom:1px solid var(--rule)}#budgetPanel{padding:0}}
 
 @media(max-width:900px){
 .spread{grid-template-columns:1fr;gap:24px}
@@ -123,7 +128,8 @@ header strong{font-size:17px}
 <div class="flex"><strong id="hero">—</strong><select id="metric" aria-label="趋势指标"><option value="tokens">Token 数</option><option value="estimatedUSD">估算费用 · USD</option></select></div>
 <div id="chart"></div>
 <div class="flex muted"><span id="start"></span><span class="push" id="end"></span></div>
-<div id="point" aria-live="polite"></div><p id="trend"></p>
+<div class="flex chartReadout"><div id="point" aria-live="polite"></div>
+<div id="legend" class="push" hidden><button id="legendToggle" aria-expanded="false" aria-controls="trend"></button><p id="trend" hidden></p></div></div>
 </section>
 <div class="totals">
 <div><span>子代理调用</span><strong id="calls">—</strong></div>
@@ -137,12 +143,12 @@ header strong{font-size:17px}
 <div id="insight" hidden><b id="focusTitle"></b><span id="recommendation"></span><button id="showFocus"></button></div>
 <div class="spread lower">
 <section><div class="flex"><h2>会话明细</h2><label class="push"><input id="filter" type="checkbox"> 只看模拟超限</label></div>
-<div class="scroll"><table><thead><tr><th>会话 · 点击展开</th><th>委派</th><th>重复</th><th>Token 量</th><th>估算费用</th><th>模拟超限</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>会话</th><th>委派</th><th>重复</th><th>Token 量</th><th>估算费用</th><th>模拟超限</th></tr></thead><tbody id="rows"></tbody></table></div>
 <div class="flex"><small id="count"></small><button id="prev" class="push">上一页</button><button id="next">下一页</button></div></section>
 <aside><div class="flex"><h2 id="capTitle">项目委派上限</h2><span id="badge" class="push">未读取</span></div><p id="path"></p>
 <div class="flex"><label for="cap">每会话最多调用</label><input class="push" id="cap" type="number" min="1" max="99" value="2"> 次</div>
 <input id="slider" type="range" aria-label="模拟每会话上限" min="1" max="99" value="2">
-<div id="capBars" role="img"></div><div id="impact"></div><p>只模拟当前时段，不含加额。</p>
+<div id="capBars" role="img"></div><div id="impact"></div>
 <div class="flex actions"><button id="install" class="primary">预览安装</button><button class="danger" id="remove">预览卸载</button></div>
 <p id="status" role="status"></p></aside></div></div><section id="budgetPanel" hidden><section id="monitor"><div class="flex"><b id="healthTitle" role="status">读取预算中…</b><small id="checked" class="push"></small><select id="interval" aria-label="账本刷新频率"><option value="0">手动更新</option><option value="10">每 10 秒</option><option value="30">每 30 秒</option><option value="60">每 60 秒</option></select><button id="refreshLedger">更新账本</button></div><p id="healthData"></p></section>
 <div class="flex"><h2>每日预算</h2><span id="resetTime" class="muted"></span><button id="readLimits" class="push">重新读取</button></div>
@@ -152,10 +158,9 @@ header strong{font-size:17px}
 <hr>
 <div class="flex"><h2>模型价格</h2><input id="priceFile" type="file" accept=".json,application/json" hidden><button class="push" id="importRates">导入 JSON</button><button id="exportRates">导出价格</button><button id="addRate">＋ 添加模型</button></div>
 <p class="intro">填写日志中的完整模型 ID。单价单位为每百万 Token 的美元数，四项都要填，免费项填 0。请按实际合同核对。</p>
-<div id="rates"></div>
+<p id="samplePrice" hidden>演示价格，非实际账单。</p><div id="rates"></div>
 <p id="emptyRates">尚未配置价格。添加模型后可估算费用。</p>
 <hr>
-<p>Token 上限含缓存读写。费用上限仅约束后续委派，无法中止进行中的任务。严格模式下，模型缺价可能阻止新委派。</p>
 <div class="flex budgetActions"><button id="undoLimits">恢复上一版…</button><button class="push primary" id="saveLimits">预览并保存</button></div>
 <div id="limitMsg" role="status"></div>
 </section>
@@ -165,7 +170,7 @@ header strong{font-size:17px}
 <p>当天已记录用量按新单价重新估算。更早的账本金额保留原值。保存不会重置已用次数，也不会安装 Hook。</p>
 <div class="flex"><button id="cancelLimits">取消</button><button class="primary push" id="applyLimits">确认保存</button></div>
 </dialog>
-<footer>此上限仅适用于后续 Agent / Task 调用。已运行的任务仍可产生费用，拥有 Shell 权限的代理可绕过本地限制。请在服务商侧设置财务限额。</footer>
+<footer>限额只影响后续委派，无法停止运行中的任务。Token 含缓存读写，严格模式下缺价可能阻止委派。代理可通过 Shell 绕过本地限制，请在服务商侧设置财务限额。</footer>
 </main>
 <dialog id="confirm"><h2 id="title"></h2><p id="file"></p><p>备份包含完整设置，可能含凭据。 / Backups may contain credentials.</p><div id="diff"></div><p id="detail"></p><div class="flex"><button id="cancel">取消</button><button class="primary push" id="apply">确认修改</button></div></dialog>
 <script>
@@ -205,12 +210,11 @@ const translations={
   "未读取": "Loading",
   "每会话最多调用": "Calls per session",
   "次": "calls",
-  "只模拟当前时段，不含加额。": "Selected period only. Excludes grants.",
   "预览安装": "Preview install",
   "预览卸载": "Preview removal",
   "会话明细": "Session details",
   "只看模拟超限": "Over cap only",
-  "会话 · 点击展开": "Session · expand",
+  "会话": "Session",
   "委派": "Calls",
   "重复": "Repeats",
   "Token 量": "Tokens",
@@ -226,14 +230,14 @@ const translations={
   "＋ 添加模型": "＋ Add model",
   "填写日志中的完整模型 ID。单价单位为每百万 Token 的美元数，四项都要填，免费项填 0。请按实际合同核对。": "Enter the exact model ID and all four prices in USD per million tokens. Use zero for free items. Check your contract rates.",
   "尚未配置价格。添加模型后可估算费用。": "No rates configured. Add a model to estimate costs.",
-  "Token 上限含缓存读写。费用上限仅约束后续委派，无法中止进行中的任务。严格模式下，模型缺价可能阻止新委派。": "Token limits include cache reads and writes. Cost limits affect future delegations only. Missing prices may block new calls in strict mode.",
   "恢复上一版…": "Restore previous…",
   "预览并保存": "Preview changes",
   "确认预算变更": "Confirm budget changes",
   "当天已记录用量按新单价重新估算。更早的账本金额保留原值。保存不会重置已用次数，也不会安装 Hook。": "Today’s usage will be repriced. Earlier days keep their recorded cost. Saving preserves counts and does not install hooks.",
   "取消": "Cancel",
   "确认保存": "Save changes",
-  "此上限仅适用于后续 Agent / Task 调用。已运行的任务仍可产生费用，拥有 Shell 权限的代理可绕过本地限制。请在服务商侧设置财务限额。": "Limits only affect future Agent and Task calls. Running work can still incur charges. Shell access can bypass local controls. Use a provider spending limit.",
+  "限额只影响后续委派，无法停止运行中的任务。Token 含缓存读写，严格模式下缺价可能阻止委派。代理可通过 Shell 绕过本地限制，请在服务商侧设置财务限额。": "Limits apply to future delegations only. Token totals include cache reads and writes. Missing rates may block calls in strict mode. Agents with shell access can bypass local limits. Set spending limits with your provider.",
+  "演示价格，非实际账单。": "Sample rates do not reflect actual charges.",
   "确认修改": "Confirm changes"
 }
 
@@ -297,9 +301,11 @@ function update(info){
  state=info
  if(state.overview) document.querySelector('nav').hidden=true
  text('mode',snapshot?tr('离线样例','Offline sample'):state.demo?tr('临时演示','Sandbox'):tr('仅本机','Local only'))
- text('scope',state.demo?tr('合成数据','Synthetic data'):state.sourceLabel)
+ text('scope',state.demo?'':state.sourceLabel)
+ $('samplePrice').hidden=!state.demo
+ $('monitor').hidden=!!snapshot
  text('capTitle',state.overview||snapshot?tr('模拟委派上限','Simulate a cap'):tr('项目委派上限','Project cap'))
- text('path',state.overview||snapshot?'':state.demo?tr('演示项目','Sample project'):state.project)
+ text('path',state.overview||snapshot?'':state.demo?'':state.project)
  $('badge').hidden=!!snapshot||!!state.overview
  text('badge',state.disabled?tr('已禁用','Disabled'):state.duplicate?tr('重复配置','Duplicate hooks'):state.limit?tr('已配置 ','Configured: ')+state.limit:tr('未安装','Not installed'))
  $('install').disabled=state.disabled
@@ -311,6 +317,20 @@ function update(info){
  $('slider').value=$('cap').value=state.limit||2
 
 }
+const legendButton=$('legendToggle')
+let pinned=false
+function setLegend(open){
+ if(!open)pinned=false
+ $('trend').hidden=!open
+ legendButton.setAttribute('aria-expanded',String(open))
+}
+legendButton.onfocus=()=>setLegend(true)
+legendButton.onmouseenter=()=>setLegend(true)
+$('legend').onmouseleave=()=>{if(!pinned&&document.activeElement!==legendButton)setLegend(false)}
+legendButton.onblur=()=>setLegend(false)
+legendButton.onclick=()=>{pinned=!pinned;setLegend(pinned)}
+document.addEventListener('keydown',event=>{if(event.key==='Escape')setLegend(false)})
+document.addEventListener('pointerdown',event=>{if(!$('legend').contains(event.target))setLegend(false)})
 function chart(){
  const metric=$('metric').value
  const tokens=metric==='tokens'
@@ -342,7 +362,10 @@ function chart(){
   area.append(b)
   if(i===values.indexOf(Math.max(...values)))b.onclick()
  })
- text('trend',data.alerts.length&&tokens?tr('标线：超过近期活跃日均值两倍','Marked days exceeded twice the recent average'):tr('仅显示有记录的日期','Active days only'))
+ setLegend(false)
+ $('legend').hidden=!tokens||!data.alerts.length
+ text('legendToggle',tr('异常日','Spikes'))
+ text('trend',tr('黑色标线表示当天用量超过此前最多 7 个活跃日均值的两倍。至少需要 3 个历史活跃日。','A black line marks usage above twice the average of the previous 3 to 7 active days.'))
  $('start').hidden=$('end').hidden=dates.length<9
 }
 function table(){
@@ -353,7 +376,11 @@ function table(){
  $('slider').value=n
  if(!data){text('impact',tr("暂无日志可模拟","No data to simulate."));return}
  const over=data.rows.filter(r=>r.calls>n)
- text('impact',over.length+tr(" 个会话合计超出 ",over.length===1?" session over cap by a total of ":" sessions over cap by a total of ")+over.reduce((a,r)=>a+r.calls-n,0)+tr(" 次"," calls"))
+ const excess=over.reduce((a,r)=>a+r.calls-n,0)
+ text('impact',over.length?tr(over.length+' 个会话超出 '+excess+' 次',over.length+' session'+(over.length===1?'':'s')+' over by '+excess+' call'+(excess===1?'':'s')):tr('没有会话超限','No sessions over cap'))
+ const scope=document.createElement('small')
+ scope.textContent=tr('（当前时段，不含加额）',' (selected period, excluding grants)')
+ $('impact').append(scope)
  const bars=$('capBars')
  bars.setAttribute('aria-label',tr('调用最多的五个会话，绿色表示超出部分','Top five sessions by calls. Green indicates excess.'))
  bars.replaceChildren()
@@ -434,7 +461,7 @@ function drawOverview(){
   $('ratio').title=($('ratio').value*100).toFixed(1)+'%'
   text('sessions',data.rows.length+tr(" 个会话"," sessions"))
   text('tokens',fmt(sum('total')));text('usd',priced?money(sum('estimatedUSD')):tr("未知","Unknown"))
-  text('price',data.demo&&priced?tr("演示价格，非实际账单","Sample rates, illustrative only"):priced?tr("按模型单价估算","Estimated from model rates"):tr("缺少价格或用量数据","Missing rates or usage"))
+  text('price',priced?'':tr('缺少价格或用量数据','Missing rates or usage'))
   $('metric').options[1].disabled=!priced
   if(!priced)$('metric').value='tokens'
   text('notice',[data.shapeGaps?tr('部分助手记录字段不完整，用量可能少计。','Some assistant records have missing or unrecognized fields. Usage may be undercounted.'):'',data.fingerprintUnavailable?tr('重复分析不可用，请运行 fingerprint --rotate。','Duplicate analysis unavailable. Run fingerprint --rotate.'):'',data.failed||data.skipped?tr("部分数据未计入，失败文件 ","Partial data. Failed files: ")+data.failed+tr("，跳过记录 ",", skipped records: ")+data.skipped+'。':'',data.historyStatus==="lost"?tr("账本丢失，请从可信备份恢复。","Initialized ledger is missing. Restore from a trusted backup."):data.historyStatus==="busy"?tr("账本繁忙，请稍后重试。","Ledger busy. Try again shortly."):data.historyUnavailable&&!data.demo&&!state.overview?tr("无法核对 Hook 历史。","Hook history unavailable."):''].join(' ').trim())
@@ -452,6 +479,7 @@ async function scan(){
  text('error','');text('notice',tr("正在读取本地日志…","Reading local logs…"));text('impact','');$('prev').disabled=$('next').disabled=true
  $('reload').disabled=$('days').disabled=true
  data=null
+ $('legend').hidden=true;setLegend(false)
  $('ratio').value=0; $('capBars').replaceChildren(); text('hero','—');text('altValue','—')
  $('insight').hidden=true
  $('chart').replaceChildren();$('rows').replaceChildren()
@@ -539,7 +567,8 @@ function renderLimits(info){
     (values.projectDailyCalls&&perDay.get(d)>=values.projectDailyCalls)||
     (values.dailyObservedTokens&&v.tokens>=values.dailyObservedTokens)||
     (values.dailyEstimatedUSD&&!data.unpriced&&v.estimatedUSD>=values.dailyEstimatedUSD))
-   text('scenario',tr("样例中有 ","Sample days reaching a limit: ")+dates.length+tr(" 天触及已设阈值。仅比较每日合计，不代表实际拦截次数。",". Based on daily totals, not confirmed denials."))
+   if(Object.values(values).some(v=>typeof v==='number'&&v>0))
+    text('scenario',tr('按每日合计，'+dates.length+' 天触及阈值。','Days reaching a threshold: '+dates.length))
  }
  $('quotaFields').replaceChildren()
  $('rates').replaceChildren()
@@ -561,7 +590,7 @@ function renderLimits(info){
   }
   input.parentNode.append(hint)
  }
- text('coverage',snapshot?tr("离线样例按合成日期试算，实际项目不会被修改。","Synthetic dates only. Real projects are unaffected."):info.usage?.gaps?tr("账本存在计量缺口，金额可能不完整。运行 doctor --metering 查看详情。","Metering gaps detected. Totals may be incomplete. Run doctor --metering."):tr("当天用量来自 Hook 账本，与扫描窗口统计分开。","Today’s ledger is separate from the selected audit window."))
+ text('coverage',state.demo?'':info.usage?.gaps?tr('账本有计量缺口，请运行 doctor --metering。','Metering gaps detected. Run doctor --metering.'):'')
  $('emptyRates').hidden=false
  for(const [name,rates] of info.values.prices)addRate(name,rates)
  $('undoLimits').disabled=!info.canUndo
@@ -673,7 +702,7 @@ function tracking(info){
  }
  const gaps=info.usage?.gaps
  if(gaps)level=Math.max(level,1)
- const title=state?.demo?tr('演示预算','Demo limits'):tr('今日账本','Today’s ledger')
+ const title=tr('今日账本','Today’s ledger')
  text('healthTitle',title+' · '+(info.usageStatus==='busy'?tr('账本繁忙，请稍后重试','Ledger busy. Try again shortly.'):level===3?tr('已达上限','Limit reached'):level===2?tr('接近上限','Near limit'):level===1?tr('数据不完整','Incomplete'):items.length?(state?.demo?tr('仅试算','Simulation only'):tr('低于 80%','Below 80%')):tr('未设置日限额','No daily limits')))
  $('monitor').dataset.level=level
  text('healthData',items.join('   ·   ')+(gaps?tr('  存在计量缺口','  Metering gaps detected'):''))
