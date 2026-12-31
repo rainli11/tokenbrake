@@ -26,17 +26,27 @@ function partition(dir,prefix){
     }
   }
 }
-async function aggregate(events,patterns,groups,decisions){
+async function aggregate(events,patterns,groups,decisions,rates,daily){
   for(const file of events.parts()){
     const seen=new Map()
     for await(const line of lines(file)){
-      const [id,type,k,v]=JSON.parse(line),identity=id+type+k,g=groups.get(id)
+      const [id,type,k,v,model,date]=JSON.parse(line),identity=id+type+k,g=groups.get(id)
       const prev=seen.get(identity)
       if(type==='m'){
-        if(!prev)g.messages++
+        if(!prev){
+          g.messages++
+          if(!rates.has(model))g.unpriced++
+        }
         const counters=prev||[0,0,0,0]
         for(const [i,name] of ['input','output','read','write'].entries()){
-          if(v[i]>counters[i]){g[name]+=v[i]-counters[i];counters[i]=v[i]}
+          if(v[i]>counters[i]){const delta=v[i]-counters[i]
+            g[name]+=delta
+            counters[i]=v[i]
+            const usd=rates.has(model)?delta*rates.get(model)[i]/1e6:0
+            g.estimatedUSD+=usd
+            const bucket=daily[date]??={tokens:0,estimatedUSD:0}
+            bucket.tokens+=delta
+            bucket.estimatedUSD+=usd}
         }
         seen.set(identity,counters)
       }else if(!prev){
@@ -80,14 +90,14 @@ async function audit(source,options={}){
       stats.logs++
       try{
         for await(const a of records(file,{cache,names},stats)){
-          const [id,t,project,msg,values,tools]=a
+          const [id,t,project,msg,values,tools,model]=a
           if(t===null)stats.undated++
           if(!all&&(t===null||t>now||now-t>days*86400000))continue
-          if(!groups.has(id))groups.set(id,{id,project:'—',first:null,last:null,messages:0,input:0,output:0,read:0,write:0,calls:0,unmatched:0,denied:0,admitted:0,delegationRepeats:0,toolRepeats:0,patterns:[]})
+          if(!groups.has(id))groups.set(id,{id,project:'—',first:null,last:null,messages:0,unpriced:0,estimatedUSD:0,input:0,output:0,read:0,write:0,calls:0,unmatched:0,denied:0,admitted:0,delegationRepeats:0,toolRepeats:0,patterns:[]})
           const g=groups.get(id)
           if(project&&g.project==='—')g.project=names?project:project.slice(0,8)
           if(t!==null){g.first=Math.min(t,g.first??t);g.last=Math.max(t,g.last??t)}
-          if(msg)events.add(msg,[id,'m',msg,values])
+          if(msg)events.add(msg,[id,'m',msg,values,model,t===null?'undated':new Date(t).toISOString().slice(0,10)])
           for(const [k,name,fingerprint] of tools)events.add(k,[id,'t',k,[name,fingerprint]])
         }
       }catch(e){
@@ -96,11 +106,24 @@ async function audit(source,options={}){
         console.error('Partial scan:',file,e.code||'invalid record')
       }
     }
-    const decisions=demo?new Map():require('./history.cjs').coverage(all?99999:days)
-    await aggregate(events,patterns,groups,decisions)
+    let decisions=new Map()
+    if(!demo){
+      try{decisions=require('./history.cjs').coverage(all?99999:days)}
+      catch{stats.historyUnavailable=true;console.error('No decision history available. Check doctor.')}
+    }
+    const daily={}
+    const prices=demo?{'demo-model':[3,15,0.3,3.75]}:require('./budget.cjs').load().prices||{}
+    const rates=new Map(Object.entries(prices).map(([model,values])=>[key(model),values]))
+    await aggregate(events,patterns,groups,decisions,rates,daily)
     const rows=Array.from(groups.values(),g=>({...g,total:g.input+g.output+g.read+g.write,repeats:g.delegationRepeats+g.toolRepeats,over:decide(g.calls,limit).over})).sort((a,b)=>b.total-a.total)
     if(!rows.length)throw Error('No matching sessions. Try --all for undated logs. '+JSON.stringify(stats))
-    return {rows,days,all:!!all,demo,limit,...stats}
+    const dates=Object.keys(daily).filter(d=>d!=='undated').sort()
+    const recent=dates.slice(-7)
+    const avg=recent.reduce((n,d)=>n+daily[d].tokens,0)/(recent.length||1)
+    const alerts=dates.filter((d,i)=>i>=3&&daily[d].tokens>2*dates.slice(Math.max(0,i-7),i).reduce((n,k)=>n+daily[k].tokens,0)/Math.min(i,7))
+    const unpriced=rows.reduce((n,r)=>n+r.unpriced,0)
+    const forecastUSD=unpriced||!recent.length?null:recent.reduce((n,d)=>n+daily[d].estimatedUSD,0)/recent.length*30
+    return {rows,daily,alerts,unpriced,forecastUSD,avg,days,all:!!all,demo,limit,...stats}
   }finally{fs.rmSync(dir,{recursive:true,force:true})}
 }
 module.exports={audit,normalize,desktop}

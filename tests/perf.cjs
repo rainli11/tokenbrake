@@ -1,8 +1,10 @@
 const fs=require('node:fs'),path=require('node:path')
-const {audit}=require('../src/audit.cjs')
+
 const assert=require('node:assert/strict')
 async function run(){
  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'brake-perf-'))
+ process.env.BRAKE_HOME=dir
+ const {audit}=require('../src/audit.cjs')
  const file=path.join(dir,'large.jsonl')
  try{
    let data=''

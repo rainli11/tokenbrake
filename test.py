@@ -24,7 +24,10 @@ try:
   try: run('grant',key,'1')
   except subprocess.CalledProcessError: pass
   else: raise AssertionError('non-interactive grant allowed')
-  (d/'sessions'/key/('extra-'+str(uuid.uuid4()))).touch()
+  import sqlite3
+  with sqlite3.connect(d/'ledger.sqlite') as conn:
+   conn.execute('UPDATE sessions SET extra=extra+1 WHERE id=?',(key,))
+  conn.close()
   assert not call(23) and call(24,'a','Task')
   assert key in run('status') and json.loads(run('config'))['hooks']['PreToolUse']
   assert all(b'PRIVATE' not in p.read_bytes() for p in pathlib.Path(d).rglob('*') if p.is_file())
@@ -80,6 +83,15 @@ try:
   try: run(*args)
   except subprocess.CalledProcessError: pass
   else: raise AssertionError(args)
- print('PASS install, hook command, uninstall, scan, privacy')
+ share=json.loads(subprocess.check_output(['node',str(app),'scan','.','--share-safe','--json'],cwd=d,env=dict(os.environ,BRAKE_HOME=str(d))))
+ assert share['rows'][0]['id']=='row-1' and not share['rows'][0]['patterns']
+ assert share['rows'][0]['last'] is None and share['rows'][0]['project']=='hidden'
+ assert key in run('status','--json')
+ # Abrupt termination with an open write transaction must not strand a lock or slot.
+ child=subprocess.run(['node','-e',"""const db=require('./src/db.cjs');db.write(c=>{c.exec('UPDATE sessions SET used=999');process.exit(77)})"""],cwd=app.parent,env=dict(os.environ,BRAKE_HOME=str(d)))
+ assert child.returncode==77
+ assert all(row['used']!=999 for row in json.loads(run('status','--json')))
+ assert not call(88,'after-crash')
+ print('PASS install, hook command, uninstall, scan, privacy, crash recovery')
 
 finally: shutil.rmtree(d)

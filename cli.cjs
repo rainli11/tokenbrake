@@ -8,5 +8,5 @@ if(command==='hook'){
   }catch{reason='TokenBrake hook unavailable. Run doctor.'}
   if(reason)console.log(JSON.stringify({hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason:reason}}))
 }else{
-  Promise.resolve().then(()=>require('./src/cli.cjs')(command,args)).catch(e=>{console.error(e.message);process.exitCode=1})
+  Promise.resolve().then(()=>require('./src/cli.cjs')(command,args)).catch(e=>{args.includes('--json')?console.log(JSON.stringify({error:e.message})):console.error(e.message);process.exitCode=1})
 }

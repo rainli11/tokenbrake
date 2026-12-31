@@ -29,7 +29,7 @@ test('observed counters are deduplicated and block later requests across session
   fs.writeFileSync(src,[row(50),row(70)].join('\n'))
   assert.equal(record({...event('x'),transcript_path:src},2,now),undefined)
   const second=path.join(home,'second.jsonl')
-  fs.writeFileSync(second,row(30))
+  fs.writeFileSync(second,row(30).replace('"m"','"different"'))
   assert.equal(record({...event('y'),transcript_path:second},2,now),'dailyObservedTokens')
   assert.equal(record(event('z'),2,now),'transcript unavailable')
   assert.ok(!JSON.stringify(read()).includes('PRIVATE'))

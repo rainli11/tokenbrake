@@ -1,0 +1,95 @@
+const fs=require('node:fs'),path=require('node:path')
+const store=require('./db.cjs'),state=require('./state.cjs'),budget=require('./budget.cjs')
+const {home,root}=state
+const journal=path.join(home,'history')
+const names=dir=>fs.existsSync(dir)?fs.readdirSync(dir):[]
+function migrate(apply){
+  const sessions=names(root).filter(n=>/^[a-f0-9]{16}$/.test(n))
+  const files=names(journal).filter(n=>/^\d{4}-\d\d-\d\d\.jsonl$/.test(n)).sort()
+  const info={sessions:sessions.length,files:files.length,apply}
+  if(!apply)return info
+  if(fs.existsSync(path.join(journal,'incomplete')))throw Error('Incomplete legacy ledger. Reconcile missing decisions before migration.')
+  const clock=budget.clock(budget.load())
+  return store.open(db=>store.transaction(db,()=>{
+    if(!db.prepare("SELECT 1 FROM meta WHERE k='migration' AND v='pending'").get())throw Error('Existing ledger: migration refused')
+    for(const session of sessions){
+      const row=state.inspect(session),dir=path.join(root,session)
+      const slots=names(dir).filter(n=>/^slot-[1-9]\d*$/.test(n))
+      for(const n of slots){
+        const f=path.join(dir,n)
+        if(!fs.lstatSync(f).isFile())throw Error('Invalid legacy slot')
+        const token=fs.readFileSync(f,'utf8')
+        if(!/^[a-f0-9]{64}$/.test(token))throw Error('Invalid slot value')
+        db.prepare('INSERT INTO slots VALUES(?,?)').run(session,token.slice(0,16))
+      }
+      db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(session,slots.length,row.extra,Date.parse(row.updated))
+    }
+    const observed=new Map()
+    for(const name of files){
+      for(const line of fs.readFileSync(path.join(journal,name),'utf8').split('\n')){
+        if(!line.trim())continue
+        const r=JSON.parse(line)
+        if(!['ALLOW','RETRY','DENY'].includes(r.decision)||!Number.isSafeInteger(r.time)||
+          ![r.session,r.request,r.project].every(k=>/^[a-f0-9]{16}$/.test(k)))throw Error('Invalid legacy record')
+        const d=clock(r.time)
+        store.add(db,{...r,live:false},d)
+        if(r.source&&r.observed){
+          const k=d+':'+r.source,prev=observed.get(k)||0
+          if(r.observed>prev){
+            db.prepare('INSERT INTO volume VALUES(?,?,0) ON CONFLICT(day) DO UPDATE SET tokens=tokens+excluded.tokens').run(d,r.observed-prev)
+            observed.set(k,r.observed)
+          }
+        }
+      }
+    }
+    db.exec("UPDATE meta SET v='done' WHERE k='migration'")
+    return info
+  }),{migration:true})
+}
+function gc(days,apply,sessionsOnly=false){
+  const now=Date.now(),cut=now-Math.max(days,2)*store.DAY
+  const result=store.write(db=>{
+    const summary={apply,files:0}
+    const cleanup=(table,filter,value)=>{
+      const rows=db.prepare('SELECT count(*) AS n FROM '+table+' WHERE '+filter).get(value).n
+      summary[table]=rows
+      if(apply&&rows)db.prepare('DELETE FROM '+table+' WHERE '+filter).run(value)
+    }
+    cleanup('slots','session IN (SELECT id FROM sessions WHERE updated<?)',cut)
+    cleanup('sessions','updated<?',cut)
+    if(!sessionsOnly){
+      cleanup('events','time<?',cut)
+      cleanup('cursors','updated<?',cut)
+      for(const table of ['totals','volume','usage'])cleanup(table,'day<?',Math.floor(cut/store.DAY)-1)
+    }
+    return summary
+  })
+  if(sessionsOnly)return result
+  function remove(dir,n,age){
+    const file=path.join(dir,n),st=fs.lstatSync(file)
+    if(!st.isFile()||now-st.mtimeMs<age*store.DAY)return
+    result.files++
+    if(apply)fs.unlinkSync(file)
+  }
+  for(const name of ['cache-v1','cache-v2','cache-v3','backups']){
+    const dir=path.join(home,name)
+    if(!fs.existsSync(dir)||!fs.lstatSync(dir).isDirectory())continue
+    for(const n of names(dir)){
+      if(name==='backups'){
+        const folder=path.join(dir,n)
+        if(!/^[a-f0-9]{16}$/.test(n)||!fs.lstatSync(folder).isDirectory())continue
+        const ids=names(folder).filter(f=>/^\d+-[a-f0-9-]+\.bak$/.test(f)).sort()
+        for(const id of ids.slice(1,-10))remove(folder,id,1)
+      }else if(/^[a-f0-9]{16}\.cache$/.test(n))remove(dir,n,14)
+    }
+  }
+  return result
+}
+function scheduled(){
+  if(!budget.load().autoGC||!fs.existsSync(store.file))return
+  const last=store.open(db=>db.prepare("SELECT v FROM meta WHERE k='lastGC'").get())
+  if(last&&Date.now()-Number(last.v)<store.DAY)return
+  gc(90,true)
+  store.write(db=>db.prepare("INSERT OR REPLACE INTO meta VALUES('lastGC',?)").run(String(Date.now())))
+}
+module.exports={gc,migrate,journal,scheduled}

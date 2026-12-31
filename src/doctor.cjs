@@ -1,52 +1,84 @@
 const fs=require('node:fs'),path=require('node:path')
-const {locate,parse,owned,config,matcher}=require('./settings.cjs')
-const {mkdir,root}=require('./state.cjs')
-const hook=require('./hook.cjs')
-const {projects}=require('./discovery.cjs')
-function doctor(project){
-  let ok=true,installedCap
-  const limits=require('./budget.cjs').load()
-  console.log('Optional limits:',Object.keys(limits).join(', ')||'none')
-  if(process.platform==='win32')console.log('Desktop project directories:',require('./discovery.cjs').desktop().length,'(scan --desktop)')
-  console.log('Node',process.version,process.execPath)
-  console.log(fs.existsSync(projects)?'Found logs directory':'Missing logs directory',projects)
-  try{
-    const file=locate(project)
-    const obj=parse(fs.readFileSync(file,'utf8'),file)
-    const entries=(obj.hooks?.PreToolUse||[]).flatMap(e=>(e.hooks||[]).filter(owned).map(h=>({e,h})))
+const settings=require('./settings.cjs'),store=require('./db.cjs')
+const {home}=require('./state.cjs')
+const {projectKey}=require('./history.cjs')
+const {sessionKey:key}=require('./policy.cjs')
+const budget=require('./budget.cjs')
+const {desktop,projects}=require('./discovery.cjs')
+const {journal}=require('./maintenance.cjs')
+function doctor(project,repair=false,live=false){
+  const checks=[]
+  const check=(name,status,detail)=>checks.push({name,status,detail})
+  function attempt(name,fn){
+    try{return fn()}catch(e){check(name,'error',e.code==='ENOENT'?'Path missing. Specify --project and run install.':e.message)}
+  }
+  const limits=attempt('limits',()=>{
+    const opts=budget.load()
+    check('limits','ok',Object.keys(opts))
+    return opts
+  })
+  const installed=attempt('handler',()=>{
+    const file=settings.locate(project)
+    if(!fs.existsSync(file))throw Error('Not installed. Run install --project DIR.')
+    const obj=settings.parse(fs.readFileSync(file,'utf8'),file)
+    const entries=(obj.hooks?.PreToolUse||[]).flatMap(e=>(e.hooks||[]).filter(settings.owned).map(h=>({e,h})))
     const {e,h}=entries[0]||{}
     const n=h?.command.match(/ hook (\d+) /)?.[1]
-    if(obj.disableAllHooks||entries.length!==1||e.matcher!==matcher||!n||h.command!==config(n).hooks[0].command||h.async)throw Error('Missing, disabled, duplicate or stale handler. Reinstall and check /hooks.')
-    installedCap=Number(n)
-    console.log('OK Project hook, cap',n)
-  }catch(e){ok=false;console.error(e.message)}
-  const {read,journal,projectKey}=require('./history.cjs')
-  const recent=read(30)
-  const projectId=projectKey(project)
-  const last=recent.filter(r=>r.project===projectId).at(-1)
-  if(!last)console.warn('No recorded decisions for this project in 30 days')
-  else if(last.cap!==installedCap||last.policy!==require('./policy.cjs').sessionKey(JSON.stringify(limits)))
-    console.warn('Policy differs from last recorded project decision')
-  if(!recent.length&&fs.existsSync(root)&&fs.readdirSync(root).some(n=>/^[a-f0-9]{16}$/.test(n)))
-    console.warn('Existing state but no recent history. Check retention or upgrades.')
-  console.log('Last local decision (30d):',recent.length?new Date(recent.at(-1).time).toISOString():'none')
-  if(fs.existsSync(path.join(journal,'active.lock'))||fs.existsSync(path.join(journal,'incomplete'))){
-    ok=false;console.error('Active lock or incomplete history. Check state before resuming.')
+    if(obj.disableAllHooks||entries.length!==1||e.matcher!==settings.matcher||!n||h.command!==settings.config(n).hooks[0].command||h.async)
+      throw Error('Missing, disabled, duplicate or stale handler. Reinstall and check /hooks.')
+    check('handler','ok',Number(n))
+    return Number(n)
+  })
+  attempt('logs',()=>check('logs','info',{cli:fs.existsSync(projects),desktop:desktop().length}))
+  if(!fs.existsSync(store.file)&&store.legacy())check('migration','error','Stop v0.4 hooks, then migrate --apply. Legacy locks do not control SQLite.')
+  for(const marker of ['active.lock','incomplete']){
+    if(fs.existsSync(path.join(journal,marker)))check(marker,'warning','Legacy marker retained. Verify the old journal before migration. Do not delete evidence.')
   }
-  mkdir(root)
-  const sessions=new Set(fs.readdirSync(root))
-  const missing=new Set(recent.filter(r=>r.decision==='ALLOW'&&!sessions.has(r.session)).map(r=>r.session))
-  if(missing.size)console.warn('Missing session directories (possibly cleaned):',missing.size)
-  const d=fs.mkdtempSync(path.join(root,'doctor-'))
-  try{
-    const source=path.join(d,'probe')
-    fs.writeFileSync(source,'')
-    try{fs.linkSync(source,source+'.link')}
-    catch(e){throw Error('Hard links unavailable: '+e.code+'. Use a local hard-link-capable BRAKE_HOME.')}
-    const probe=(id,name='Agent')=>hook(JSON.stringify({tool_name:name,session_id:'test',tool_use_id:id}),1,d,true)
-    if(probe('one')||!probe('two')?.startsWith('Delegation limit')||probe('three','Read'))throw Error('Synthetic policy test failed')
-    console.log('OK State, synthetic block and passthrough. Live client unverified.')
-  }finally{fs.rmSync(d,{recursive:true})}
-  if(!ok)process.exitCode=1
+  attempt('ledger',()=>store.open(db=>{
+    const integrity=db.prepare('PRAGMA quick_check').get().quick_check
+    if(integrity!=='ok')throw Error('Integrity check failed. Preserve the database and restore a known good copy.')
+    const now=Date.now()
+    const inconsistent=db.prepare('SELECT count(*) AS n FROM sessions WHERE used<>(SELECT count(*) FROM slots WHERE session=sessions.id)').get().n
+    const basis=limits&&key(JSON.stringify([limits.timezone,limits.dailyReset,limits.projectIds,limits.prices]))
+    const stored=db.prepare("SELECT v FROM meta WHERE k='basis'").get()?.v
+    const changed=stored&&basis&&basis!==stored
+    if(repair){
+      const copy=path.join(home,'repair-'+Date.now()+'.sqlite')
+      db.prepare('VACUUM INTO ?').run(copy)
+      store.transaction(db,()=>{
+        db.exec('UPDATE sessions SET used=(SELECT count(*) FROM slots WHERE session=sessions.id); REINDEX;')
+        if(changed){
+          const day=budget.clock(limits),today=day(now)
+          const rows=db.prepare("SELECT time,project FROM events WHERE decision='ALLOW' AND time>=?").all(now-2*store.DAY)
+          db.prepare('DELETE FROM totals WHERE day=?').run(today)
+          const add=db.prepare('INSERT INTO totals VALUES(?,?,1) ON CONFLICT(day,project) DO UPDATE SET n=n+1')
+          for(const row of rows)if(day(row.time)===today){
+            add.run(today,'*')
+            add.run(today,row.project)
+          }
+          db.prepare("UPDATE meta SET v=? WHERE k='basis'").run(basis)
+          db.exec('DELETE FROM cursors')
+          check('history','warning','Counters rebuilt for current day. Historical project IDs and previous cost observations retain old attribution.')
+          check('basis','ok',today)
+        }
+      })
+      check('repair','ok',path.basename(copy))
+    }else if(inconsistent||changed)check('repair','error','Review configuration and run doctor --repair while hooks are stopped.')
+    check('ledger','ok','SQLite quick_check passed')
+    const id=projectKey(project,limits?.projectIds)
+    const last=db.prepare('SELECT * FROM events WHERE project=? ORDER BY time DESC,rowid DESC LIMIT 1').get(id)
+    if(last&&installed&&limits&&(last.cap!==installed||last.policy!==key(JSON.stringify(limits))))
+      check('policy','warning','Differs from last project decision')
+    const seen=db.prepare('SELECT time FROM events WHERE live=1 AND project=? ORDER BY time DESC LIMIT 1').get(id)
+    check('client',seen?'observed':live?'error':'warning',seen?new Date(seen.time).toISOString():'UNVERIFIED. Run a real Agent request in the project and repeat doctor --live.')
+    if(limits){
+      const day=budget.clock(limits)(now)
+      const usage=db.prepare('SELECT tokens,usd FROM volume WHERE day=?').get(day)
+      if(usage){
+        check('volume','info',usage)
+      }
+    }
+  }))
+  return {ok:!checks.some(c=>c.status==='error'),checks}
 }
-module.exports={doctor,projects}
+module.exports={doctor}

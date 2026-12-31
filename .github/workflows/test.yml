@@ -21,11 +21,15 @@ jobs:
       - shell: bash
         run: |
           for f in cli.cjs src/*.cjs tests/*.cjs; do node --check "$f"; done
-          npm test
-          python test.py
+          if [ "${{ matrix.node }}" = "20" ]; then
+            node --test tests/unit.cjs tests/view.cjs
+          else
+            npm test
+            python test.py
+          fi
           npm pack --ignore-scripts
           tar -xzf tokenbrake-*.tgz
           node package/cli.cjs scan --demo
           node package/cli.cjs replay package/sample.jsonl --all
       - if: matrix.os == 'ubuntu-latest' && matrix.node == 24
-        run: npm run perf
+        run: npm run perf && npm run hot

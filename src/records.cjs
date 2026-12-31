@@ -7,6 +7,27 @@ function canonical(v){
   if(Array.isArray(v))return '['+v.map(canonical).join(',')+']'
   return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}'
 }
+const crypto=require('node:crypto')
+let secret
+function fingerprint(input){
+  if(!secret){
+    try{
+      mkdir(home)
+    const file=path.join(home,'fingerprint.key')
+    if(!fs.existsSync(file)){
+      try{fs.writeFileSync(file,crypto.randomBytes(32),{flag:'wx',mode:0o600})}
+      catch(e){if(e.code!=='EEXIST')throw e}
+    }
+    secret=fs.readFileSync(file)
+      if(secret.length!==32)throw Error('Invalid fingerprint key')
+    }catch(e){
+      if(!['EACCES','EROFS','EPERM'].includes(e.code))throw e
+      secret=crypto.randomBytes(32)
+      console.error('Using ephemeral fingerprints: state directory is read-only')
+    }
+  }
+  return crypto.createHmac('sha256',secret).update(input).digest('hex').slice(0,16)
+}
 function normalize(r){
   const m=r?.message
   if(r?.type!=='assistant')return
@@ -18,27 +39,27 @@ function normalize(r){
   for(const t of Array.isArray(m?.content)?m.content:[]){
     if(t?.type!=='tool_use'||typeof t.id!=='string'||!t.id)continue
     const name=['Agent','Task','Read','Write','Edit','Bash','Glob','Grep','WebFetch','WebSearch'].includes(t.name)?t.name:'Other'
-    tools.push([key(t.id),name,t.input==null?null:key(canonical([t.name,t.input]))])
+    tools.push([key(t.id),name,t.input==null?null:fingerprint(canonical([t.name,t.input]))])
   }
   const msg=typeof m?.id==='string'&&m.id?key(m.id):null
   if(!msg&&!tools.length)return null
-  return [id,Number.isFinite(ts)?ts:null,typeof r.cwd==='string'?key(r.cwd):null,msg,values,tools]
+  return [id,Number.isFinite(ts)?ts:null,typeof r.cwd==='string'?key(r.cwd):null,msg,values,tools,typeof m?.model==='string'?key(m.model):null]
 }
 function validCache(row){
   const hex=v=>typeof v==='string'&&/^[a-f0-9]{16}$/.test(v)
-  const [id,t,p,m,counts,tools]=row
-  return hex(id)&&(t===null||Number.isFinite(new Date(t).getTime())&&typeof t==='number')&&
+  const [id,t,p,m,counts,tools,model]=row
+  return (model===null||hex(model))&&hex(id)&&(t===null||Number.isFinite(new Date(t).getTime())&&typeof t==='number')&&
     (p===null||hex(p))&&(m===null||hex(m))&&Array.isArray(counts)&&counts.length===4&&
     counts.every(n=>Number.isSafeInteger(n)&&n>=0)&&Array.isArray(tools)&&
     tools.every(([k,name,h])=>hex(k)&&typeof name==='string'&&/^[A-Za-z]{1,20}$/.test(name)&&(h===null||hex(h)))
 }
-const schema='tokenbrake/2'
-async function checkCache(dest){
+const schema='tokenbrake/3'
+async function checkCache(dest,header){
   const digest=require('node:crypto').createHash('sha256')
   let number=0,done=false
   for await(const line of lines(dest)){
     if(done)throw Error('trailing records')
-    if(!number++&&line===schema)continue
+    if(!number++){if(line!==header)throw Error('stale');continue}
     if(line.startsWith('end:')){
       if(line!=='end:'+digest.digest('hex'))throw Error('checksum mismatch')
       done=true
@@ -51,21 +72,22 @@ async function checkCache(dest){
 }
 async function* records(file,{cache,names},stats){
   const st=fs.statSync(file)
-  const dest=path.join(home,'cache-v2',key(file+':'+st.size+':'+st.mtimeMs)+'.cache')
+  const dest=path.join(home,'cache-v3',key(file)+'.cache')
+  const header=schema+':'+st.size+':'+st.mtimeMs+':'+(cache&&!names?fingerprint('schema'):'')
   const enabled=cache&&!names
   if(enabled&&fs.existsSync(dest)){
     let valid=false
-    try{await checkCache(dest);valid=true}
-    catch{console.error('Rebuilding corrupt cache for',file)}
+    try{await checkCache(dest,header);valid=true}
+    catch(e){if(e.message!=='stale')console.error('Rebuilding corrupt cache for',file)}
     if(valid){
       stats.cached++
       for await(const line of lines(dest)){
-        if(line!==schema&&!line.startsWith('end:'))yield JSON.parse(line)
+        if(line!==header&&!line.startsWith('end:'))yield JSON.parse(line)
       }
       return
     }
   }
-  let tmp,fd,number=0,bad=false,buffer=schema+'\n'
+  let tmp,fd,number=0,bad=false,buffer=header+'\n'
   const digest=require('node:crypto').createHash('sha256')
   try{
     if(enabled){
@@ -77,7 +99,8 @@ async function* records(file,{cache,names},stats){
       number++
       if(!line.trim())continue
       let r,a
-      try{r=JSON.parse(line);a=normalize(r)}catch{a=null}
+      try{r=JSON.parse(line)}catch{r=null}
+      a=r?normalize(r):null
       if(a===undefined)continue
       if(!a){
         bad=true

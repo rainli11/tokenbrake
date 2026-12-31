@@ -47,7 +47,7 @@ test('canonical fingerprints and corrupt cache recovery',async()=>{
   const opt={cache:true,all:true}
   const result=await audit(file,opt)
   assert.equal(result.rows[0].delegationRepeats,3)
-  const dir=path.join(home,'cache-v2')
+  const dir=path.join(home,'cache-v3')
   fs.writeFileSync(path.join(dir,fs.readdirSync(dir)[0]),'{}\n')
   assert.deepEqual(await audit(file,opt),result)
   assert.equal((await audit(file,opt)).cached,1)

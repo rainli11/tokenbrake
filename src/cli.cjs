@@ -2,25 +2,31 @@ const fs=require('node:fs'),path=require('node:path')
 const {cap}=require('./policy.cjs')
 const state=require('./state.cjs'), settings=require('./settings.cjs')
 const {doctor}=require('./doctor.cjs')
+const history=require('./history.cjs')
+const maintenance=require('./maintenance.cjs')
 const help=`TokenBrake • Agent/Task limits and optional observed-usage cutoffs
   scan [path | --desktop | --demo] [days] [--all] [--cap N] [--names] [--cache] [--follow-symlinks]
   replay <path> [cap] [--days N | --all]
   install [cap] | uninstall | restore (--original | --id FILE) | backups [--project DIR] [--dry-run]
-  doctor [--project DIR] | config [cap] | status | grant <session> <1-99>
-  limits | history [days] | clean [days] [--apply] | demo | help
-Default cap 2 (1–99), window 30 days. Use --all for undated logs.`
+  doctor [--project DIR] [--live] [--repair] | config [cap] | status | grant <session> <1-99>
+  migrate [--apply] | gc [days] [--dry-run | --apply] | limits | history [days] | clean [days] [--apply] | demo | help
+Add --json for machine output or scan --share-safe for redacted reports.\nDefault cap 2 (1–99), window 30 days. Use --all for undated logs.`
 function positive(v){
   if(!/^[1-9]\d{0,3}$/.test(String(v)))throw Error('Days must be 1–9999')
   return Number(v)
 }
 module.exports=async function main(cmd,args){
   if(!cmd||['help','--help','-h'].includes(cmd))return console.log(help)
+  const json=args.includes('--json')
+  const emit=data=>json?console.log(JSON.stringify(data)):Array.isArray(data)?console.table(data):console.log(data)
+  args=args.filter(a=>a!=='--json')
+  if(['status','history','scan'].includes(cmd)&&!args.includes('--demo'))maintenance.scheduled()
   const opt={},pos=[]
   const allowed={
-    scan:['--names','--all','--cache','--follow-symlinks','--days','--cap'],
+    scan:['--share-safe','--names','--all','--cache','--follow-symlinks','--days','--cap'],
     replay:['--days','--all','--cap','--cache','--follow-symlinks'],
     install:['--project','--dry-run'],uninstall:['--project','--dry-run'],restore:['--project','--dry-run','--id','--original'],backups:['--project'],
-    doctor:['--project'],clean:['--apply']
+    doctor:['--project','--repair','--live'],clean:['--apply'],gc:['--apply','--dry-run'],migrate:['--apply','--dry-run']
   }
   for(let i=0;i<args.length;i++){
     const a=args[i]
@@ -33,45 +39,62 @@ module.exports=async function main(cmd,args){
     }
   }
   const [arg,value]=pos
-  if(pos.length>({scan:2,replay:2,grant:2,config:1,install:1,clean:1,history:1}[cmd]||0))throw Error(help)
+  if(pos.length>({scan:2,replay:2,grant:2,config:1,install:1,clean:1,gc:1,history:1}[cmd]||0))throw Error(help)
   if(cmd==='scan'||cmd==='replay'){
     const scan=cmd==='scan'
     if(!scan&&!arg)throw Error(help)
     const days=positive(opt['--days']??(scan?value:undefined)??30)
     const limit=cap(opt['--cap']??(scan?undefined:value))
     const result=await require('./audit.cjs').audit(arg,{days,limit,all:opt['--all'],names:opt['--names'],follow:opt['--follow-symlinks'],cache:opt['--cache']})
+    if(opt['--share-safe']){
+      result.daily={}
+      result.alerts=[]
+      result.rows.forEach((r,i)=>Object.assign(r,{id:'row-'+(i+1),project:'hidden',first:null,last:null,patterns:[]}))
+    }
     const {rows,...stats}=result
-    console.table(rows.slice(0,10).map(({id,messages,calls,over,total})=>({id,messages,calls,over,total})))
-    console.log(JSON.stringify({...stats,sessions:rows.length,requests:rows.reduce((n,r)=>n+r.calls,0),over:rows.reduce((n,r)=>n+r.over,0)}))
-    if(scan)require('./report.cjs').report(result)
+    const summary={...stats,sessions:rows.length,requests:rows.reduce((n,r)=>n+r.calls,0),over:rows.reduce((n,r)=>n+r.over,0)}
+    const file=scan?require('./report.cjs').report(result):undefined
+    if(json)emit({...summary,rows,file})
+    else{
+      console.table(rows.slice(0,10).map(({id,messages,calls,over,total})=>({id,messages,calls,over,total})))
+      console.log(JSON.stringify(summary))
+      if(file)console.log(file)
+    }
     if(result.failed)process.exitCode=1
     return
   }
-  if(opt['--id']&&opt['--original'])throw Error('Choose one backup')
-  if(['install','uninstall','restore','backups'].includes(cmd))return settings.edit(cmd,arg,opt['--project'],opt['--dry-run'],opt['--original']?'original':opt['--id'])
+  if(opt['--id']&&opt['--original']||opt['--dry-run']&&opt['--apply'])throw Error('Choose one action')
+  if(['install','uninstall','restore','backups'].includes(cmd)){
+    if(cmd==='install'&&!opt['--dry-run'])require('./db.cjs').open(()=>{})
+    const messages=[],log=console.log
+    if(json)console.log=(...a)=>messages.push(a.join(' '))
+    try{settings.edit(cmd,arg,opt['--project'],opt['--dry-run'],opt['--original']?'original':opt['--id'])}
+    finally{console.log=log}
+    if(json)emit({messages})
+    return
+  }
   if(cmd==='config')return console.log(JSON.stringify({hooks:{PreToolUse:[settings.config(arg)]}},null,2))
-  if(cmd==='doctor')return doctor(opt['--project'])
-  if(cmd==='grant')return state.grant(arg,value)
-  if(cmd==='clean')return state.clean(positive(arg??90),opt['--apply'])
+  if(cmd==='doctor'){
+    const result=doctor(opt['--project'],opt['--repair'],opt['--live'])
+    if(!result.ok)process.exitCode=1
+    return emit(json?result:result.checks)
+  }
+  if(cmd==='grant'&&json)throw Error('Grant requires interactive mode')
+  if(cmd==='grant')return emit(await history.grant(arg,value))
+  if(cmd==='migrate')return emit(maintenance.migrate(!!opt['--apply']))
+  if(cmd==='clean'||cmd==='gc')return emit(maintenance.gc(positive(arg??90),!!opt['--apply'],cmd==='clean'))
   if(cmd==='limits'){
     const budget=require('./budget.cjs')
-    console.log(budget.file,JSON.stringify(budget.load(),null,2))
-    return
+    return emit({file:budget.file,limits:budget.load()})
   }
-  if(cmd==='history'){
-    const rows=require('./history.cjs').read(positive(arg??7))
-    console.table(rows.map(r=>({...r,time:new Date(r.time).toISOString()})))
-    return
-  }
-  if(cmd==='status'){
-    console.table(state.list())
-    console.log('Counters only. Run doctor in the project to inspect installation.')
-    return
-  }
+  if(cmd==='history')return emit(history.read(positive(arg??7)).map(r=>({...r,time:new Date(r.time).toISOString()})))
+  if(cmd==='status')return emit(history.status())
   if(cmd==='demo'){
+    const demo=[]
     const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'brake-'))
     try{
-      for(let i=1;i<=5;i++)console.log('Agent #'+i,state.reserve({session_id:'demo',tool_use_id:String(i)},2,dir)?'PASS':'BLOCKED')
+      for(let i=1;i<=5;i++)demo.push({request:i,result:state.reserve({session_id:'demo',tool_use_id:String(i)},2,dir)?'PASS':'BLOCKED'})
+      emit(demo)
     }finally{fs.rmSync(dir,{recursive:true})}
     return
   }

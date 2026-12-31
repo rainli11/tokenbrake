@@ -1,5 +1,8 @@
 const test=require('node:test'),assert=require('node:assert/strict')
 const fs=require('node:fs'),path=require('node:path')
+const sandbox=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'unit-state-'))
+process.env.BRAKE_HOME=sandbox
+test.after(()=>fs.rmSync(sandbox,{recursive:true}))
 const hook=require('../src/hook.cjs')
 const {audit}=require('../src/audit.cjs')
 const {plan}=require('../src/settings.cjs')

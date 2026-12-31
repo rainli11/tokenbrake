@@ -6,6 +6,6 @@ function render(data){
 function report(data){
   const file='tokenbrake-'+Date.now()+'.html'
   fs.writeFileSync(file,render(data),{mode:0o600,flag:'wx'})
-  console.log(file)
+  return file
 }
 module.exports={render,report}

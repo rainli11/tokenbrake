@@ -6,6 +6,7 @@ function hook(raw,limit,dir,matched=false){
   if(typeof event?.tool_name==='string'&&!isDelegationTool(event.tool_name))return
   if(!matched&&!isDelegationTool(event?.tool_name))return
   try{
+    if(event?.hook_event_name&&event.hook_event_name!=='PreToolUse')throw Error()
     if(![event?.session_id,event?.tool_use_id].every(v=>typeof v==='string'&&v))throw Error()
     const n=cap(limit)
     const reason=dir?(reserve(event,n,dir)?null:'session'):require('./history.cjs').record(event,n)
