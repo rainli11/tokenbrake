@@ -1,10 +1,33 @@
-# TokenBrake 0.7.2-alpha.1
+# TokenBrake for Claude Code
 
-Local Claude Code delegation controls and transcript audits. Limit Agent and Task calls per session, project, day or burst. Optionally stop **future delegations** based on observed token volume or estimated API-equivalent cost. A new session resets the session cap. A single call can exhaust a budget. Workflow, direct API calls and running work are outside this guardrail. An agent with shell access can remove its own hook or alter its state.
+**See which sessions use the most tokens, find repeated tool calls, and cap future subagent delegations.** TokenBrake reads local Claude Code transcripts and builds an offline HTML report.
+
+[Download the Alpha](https://github.com/rainli11/tokenbrake/releases/tag/v0.7.2-alpha.1) · [中文快速上手](README.zh-CN.md) · [Give feedback](https://github.com/rainli11/tokenbrake/issues/new?template=feedback.md) · [MIT license](LICENSE)
+
+## Try the demo
+
+With Node.js 24, run this in the extracted source directory. No npm install, Claude account or hook setup required.
+
+~~~sh
+node cli.cjs scan --demo
+~~~
+
+Open the HTML file printed in your terminal. The **synthetic demo** shows 16 delegations across 5 sessions. Set the cap to 2 per session and 7 calls fall above it. The busiest session has 6 calls, including 3 repeats. These counts simulate a policy and do not measure savings.
+
+![TokenBrake offline dashboard with synthetic Claude Code sessions and illustrative prices](dashboard.png)
+
+| What do you want to do? | Where to start |
+| --- | --- |
+| Audit your last two weeks | Run `node cli.cjs scan 14` |
+| Share a report with counts only | Run `node cli.cjs scan 14 --share-safe` |
+| Test a cap without editing Claude settings | Run `node cli.cjs demo` |
+| Limit Agent and Task calls | [Install and verify the hooks](#install-and-diagnose) |
+
+**Upgrading?** [Back up your ledger before opening it](#upgrade-from-071).
+
+Limit Agent and Task calls per session, project, day or burst. Optionally stop **future delegations** based on observed token volume or estimated API-equivalent cost. A new session resets the session cap. A single call can exhaust a budget. Workflow, direct API calls and running work are outside this guardrail. An agent with shell access can remove its own hook or alter its state.
 
 Experimental · No third-party runtime dependencies · No network calls in the product
-
-![Synthetic data with illustrative prices](dashboard.png)
 
 ## Start here
 
