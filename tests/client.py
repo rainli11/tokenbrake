@@ -47,10 +47,14 @@ def exercise(base, server):
     def cli(*args):
         return json.loads(subprocess.check_output(['node',str(app),*args,'--json'],env=env,cwd=project))
     cli('install','1','--project','.')
-    result=subprocess.run([str(exe),'-p','Use Agent twice to reply OK','--model','sonnet',
+    def run_client():
+        Server.issued = Server.denied = False
+        Server.count = 0
+        return subprocess.run([str(exe),'-p','Use Agent twice to reply OK','--model','sonnet',
          '--setting-sources','local','--tools','Agent','--max-turns','4',
          '--no-session-persistence','--debug-file',str(base/'debug.log')],
          env=env,cwd=project,stdin=subprocess.DEVNULL,capture_output=True,timeout=60)
+    result=run_client()
     rows=cli('history')
     print('client exit',result.returncode,'model requests',Server.count,'denial seen',Server.denied,
           'decisions',[r['decision'] for r in rows])
@@ -62,6 +66,10 @@ def exercise(base, server):
     assert all(r['live'] for r in rows)
     assert cli('doctor','--project','.','--live')['ok']
     cli('uninstall','--project','.')
+    control=run_client()
+    assert control.returncode==0 and Server.issued and not Server.denied
+    assert cli('history')==rows
+    print('PASS: post-uninstall run produced no new decisions or denial')
     assert not json.loads((project/'.claude/settings.local.json').read_text()).get('hooks')
 
 base=pathlib.Path.cwd()/('fixture-'+uuid.uuid4().hex)

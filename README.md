@@ -1,4 +1,4 @@
-# TokenBrake 0.7
+# TokenBrake 0.7.1-alpha.1
 
 Local Claude Code delegation controls and transcript audits. Limit Agent and Task calls per session, project, day or burst. Optionally stop **future delegations** based on observed token volume or estimated API-equivalent cost. Running work can still exceed a limit. An agent with shell access can remove its own hook or alter its state.
 
@@ -23,7 +23,7 @@ Open the timestamped HTML file printed by scan. The demo uses fabricated events,
 ## Upgrade from 0.4
 
 1. Stop old hooks and sessions. Keep the old checkout and a private copy of the whole state directory. It defaults to ~/.tokenbrake and can be overridden with BRAKE_HOME. Use a trusted local filesystem with SQLite locking.
-2. Run **node cli.cjs migrate --dry-run** and review the file and session counts. For existing data, run **node cli.cjs migrate --apply** once. Fresh installs do not need migration. Legacy snapshots, grants and JSONL decisions are imported in one transaction. A malformed ledger, unknown session schema or incomplete marker requires reconciliation before importing. A leftover active.lock is ignored. Older files stay untouched. An upgrade cannot reconstruct missing admissions. Legacy observed token totals may overlap the first new scan. Prefer migrating at a day boundary.
+2. Run **node cli.cjs migrate --dry-run** to validate legacy slots and journal rows before writing. Review the file, session, grant and event counts. For existing data, run **node cli.cjs migrate --apply** once. Fresh installs do not need migration. Legacy snapshots, grants and JSONL decisions are imported in one transaction. A malformed ledger, unknown session schema or incomplete marker requires reconciliation before importing. A leftover active.lock is ignored. Older files stay untouched. An upgrade cannot reconstruct missing admissions. Legacy observed token totals may overlap the first new scan. Prefer migrating at a day boundary.
 3. Reinstall the handler using the new stable script path. Restart Claude Code and inspect /hooks. Do not run both versions against the same state. To roll back, stop hooks and point the old checkout at the saved **pre-upgrade** directory, then reinstall. Post-upgrade events are not reverse-synced.
 
 ## Install and diagnose
@@ -41,9 +41,17 @@ node /path/to/cli.cjs grant 0123456789abcdef 1
 node /path/to/cli.cjs uninstall --project .
 ~~~
 
-**Verify a real delegation before relying on protection.** Doctor checks the project handler, limits, ledger and recent evidence. --live requires a recorded event with PreToolUse, permission mode and transcript path fields for this project. It sends no request and cannot prove the client honored a denial. Check history after a deliberate test. Hook timeouts, disabled hooks, renamed tools, unsupported shells and failures to launch a shell can leave requests unprotected. Missing required IDs on matched requests deny delegation. No coverage for Workflow, direct API use or tasks already running. See [Claude Code hooks](https://code.claude.com/docs/en/hooks).
+**Verify a real delegation before relying on protection.** Doctor checks the project handler, limits, ledger and recent evidence. --live requires a recorded event with PreToolUse, permission mode and transcript path fields for this project, after the latest settings write and within the last 24 hours, with matching cap and policy. It sends no request and cannot prove the client honored a denial. Check history after a deliberate test. Hook timeouts, disabled hooks, renamed tools, unsupported shells and failures to launch a shell can leave requests unprotected. Missing required IDs on matched requests deny delegation. No coverage for Workflow, direct API use or tasks already running. See [Claude Code hooks](https://code.claude.com/docs/en/hooks).
 
-The Windows test used Claude Code 2.1.325 with a local simulated model. The sandbox blocked a normal command hook from spawning Git Bash. An isolated test-only loopback HTTP relay passed two genuine client payloads to the CLI. The second denial appeared in the following model request. The product installs only a command hook. This does not establish native end-to-end behavior on your machine, or the semantics of forks and resumed subagents.
+### What was tested
+
+The Windows and Linux CI runners exercised Claude Code 2.1.325 against a synthetic model on loopback. TokenBrake was installed in a temporary project with a session cap of one. Two real Agent requests produced one ALLOW and one DENY. The next model request contained the refusal. The client test also reruns the task after uninstall to check for residual hooks. Run it with Python 3.12 and an absolute path to your Claude Code executable:
+
+~~~sh
+python tests/client.py "/path/to/claude"
+~~~
+
+The test runs the installed command hook, without sending a paid model request. The fixture uses isolated settings and a temporary working directory. A restricted Windows sandbox blocked Git Bash on our development machine. Claude exited successfully despite an empty ledger there. Always check local evidence. CI does not establish behavior in every desktop client, sandbox, fork or resumed subagent.
 
 - **doctor --repair** makes a SQLite snapshot, rebuilds session counts from slots and reindexes. After changing timezone, reset, price table or project mapping it also rebuilds current-day call counts and resets transcript cursors. Run with hooks stopped. Historical project hashes cannot be remapped. Prior usage may retain old attribution. It never discards an unreadable ledger.
 - **config 2** prints a handler for manual merging. Install edits strict .claude/settings.local.json and preserves other handlers. Use **backups --project .** to list versions. **restore --original** selects the earliest available backup. **restore --id FILE --dry-run** previews a managed-cap change. Remove --dry-run to apply. Only managed settings are restored. Earliest records from older installations may postdate first use.

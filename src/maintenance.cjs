@@ -4,34 +4,48 @@ const {home,root}=state
 const journal=path.join(home,'history')
 const names=dir=>fs.existsSync(dir)?fs.readdirSync(dir):[]
 function migrate(apply){
+  for(const dir of [root,journal]){
+    if(fs.existsSync(dir)&&!fs.lstatSync(dir).isDirectory())throw Error('Expected a local state directory')
+  }
   const sessions=names(root).filter(n=>/^[a-f0-9]{16}$/.test(n))
   const files=names(journal).filter(n=>/^\d{4}-\d\d-\d\d\.jsonl$/.test(n)).sort()
-  const info={sessions:sessions.length,files:files.length,apply}
-  if(!apply)return info
+  const info={sessions:sessions.length,files:files.length,slots:0,grants:0,events:0,apply}
   if(fs.existsSync(path.join(journal,'incomplete')))throw Error('Incomplete legacy ledger. Reconcile missing decisions before migration.')
   const clock=budget.clock(budget.load())
-  return store.open(db=>store.transaction(db,()=>{
-    if(!db.prepare("SELECT 1 FROM meta WHERE k='migration' AND v='pending'").get())throw Error('Existing ledger: migration refused')
+  function importAll(db){
+    if(db&&!db.prepare("SELECT 1 FROM meta WHERE k='migration' AND v='pending'").get())throw Error('Existing ledger: migration refused')
     for(const session of sessions){
       const row=state.inspect(session),dir=path.join(root,session)
       const slots=names(dir).filter(n=>/^slot-[1-9]\d*$/.test(n))
+      info.grants+=row.extra
+      info.slots+=slots.length
+      const unique=new Set()
       for(const n of slots){
         const f=path.join(dir,n)
         if(!fs.lstatSync(f).isFile())throw Error('Invalid legacy slot')
         const token=fs.readFileSync(f,'utf8')
         if(!/^[a-f0-9]{64}$/.test(token))throw Error('Invalid slot value')
-        db.prepare('INSERT INTO slots VALUES(?,?)').run(session,token.slice(0,16))
+        if(unique.has(token.slice(0,16)))throw Error('Duplicate slot ID in '+session)
+        unique.add(token.slice(0,16))
+        if(db)db.prepare('INSERT INTO slots VALUES(?,?)').run(session,token.slice(0,16))
       }
-      db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(session,slots.length,row.extra,Date.parse(row.updated))
+      if(db)db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(session,slots.length,row.extra,Date.parse(row.updated))
     }
     const observed=new Map()
     for(const name of files){
-      for(const line of fs.readFileSync(path.join(journal,name),'utf8').split('\n')){
+      const file=path.join(journal,name)
+      if(!fs.lstatSync(file).isFile())throw Error('Invalid legacy history file')
+      let number=0
+      for(const line of fs.readFileSync(file,'utf8').split('\n')){
+        number++
         if(!line.trim())continue
-        const r=JSON.parse(line)
-        if(!['ALLOW','RETRY','DENY'].includes(r.decision)||!Number.isSafeInteger(r.time)||
-          ![r.session,r.request,r.project].every(k=>/^[a-f0-9]{16}$/.test(k)))throw Error('Invalid legacy record')
+        let r
+        try{r=JSON.parse(line)}catch{throw Error('Invalid legacy JSON at '+name+':'+number)}
+        info.events++
+        if(!r||!['Agent','Task'].includes(r.tool)||!['ALLOW','RETRY','DENY'].includes(r.decision)||!Number.isSafeInteger(r.time)||
+          ![r.session,r.request,r.project].every(k=>/^[a-f0-9]{16}$/.test(k)))throw Error('Invalid legacy record at '+name+':'+number)
         const d=clock(r.time)
+        if(!db)continue
         store.add(db,{...r,live:false},d)
         if(r.source&&r.observed){
           const k=d+':'+r.source,prev=observed.get(k)||0
@@ -42,9 +56,11 @@ function migrate(apply){
         }
       }
     }
-    db.exec("UPDATE meta SET v='done' WHERE k='migration'")
+    if(db)db.exec("UPDATE meta SET v='done' WHERE k='migration'")
     return info
-  }),{migration:true})
+  }
+  if(!apply)return importAll(null)
+  return store.open(db=>store.transaction(db,()=>importAll(db)),{migration:true})
 }
 function gc(days,apply,sessionsOnly=false){
   const now=Date.now(),cut=now-Math.max(days,2)*store.DAY

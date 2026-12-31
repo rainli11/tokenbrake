@@ -27,7 +27,7 @@ function doctor(project,repair=false,live=false){
     if(obj.disableAllHooks||entries.length!==1||e.matcher!==settings.matcher||!n||h.command!==settings.config(n).hooks[0].command||h.async)
       throw Error('Missing, disabled, duplicate or stale handler. Reinstall and check /hooks.')
     check('handler','ok',Number(n))
-    return Number(n)
+    return {cap:Number(n),since:Math.floor(fs.statSync(file).mtimeMs),dir:path.dirname(path.dirname(file))}
   })
   attempt('logs',()=>check('logs','info',{cli:fs.existsSync(projects),desktop:desktop().length}))
   if(!fs.existsSync(store.file)&&store.legacy())check('migration','error','Stop v0.4 hooks, then migrate --apply. Legacy locks do not control SQLite.')
@@ -65,11 +65,13 @@ function doctor(project,repair=false,live=false){
       check('repair','ok',path.basename(copy))
     }else if(inconsistent||changed)check('repair','error','Review configuration and run doctor --repair while hooks are stopped.')
     check('ledger','ok','SQLite quick_check passed')
-    const id=projectKey(project,limits?.projectIds)
+    const id=projectKey(installed?.dir||project,limits?.projectIds)
     const last=db.prepare('SELECT * FROM events WHERE project=? ORDER BY time DESC,rowid DESC LIMIT 1').get(id)
-    if(last&&installed&&limits&&(last.cap!==installed||last.policy!==key(JSON.stringify(limits))))
+    if(last&&installed&&limits&&(last.cap!==installed.cap||last.policy!==key(JSON.stringify(limits))))
       check('policy','warning','Differs from last project decision')
-    const seen=db.prepare('SELECT time FROM events WHERE live=1 AND project=? ORDER BY time DESC LIMIT 1').get(id)
+    const seen=installed&&limits&&db.prepare(
+      'SELECT time FROM events WHERE live=1 AND project=? AND cap=? AND policy=? AND time BETWEEN ? AND ? ORDER BY time DESC LIMIT 1'
+    ).get(id,installed.cap,key(JSON.stringify(limits)),Math.max(now-store.DAY,installed.since),now)
     check('client',seen?'observed':live?'error':'warning',seen?new Date(seen.time).toISOString():'UNVERIFIED. Run a real Agent request in the project and repeat doctor --live.')
     if(limits){
       const day=budget.clock(limits)(now)

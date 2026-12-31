@@ -65,7 +65,12 @@ module.exports=async function main(cmd,args){
   }
   if(opt['--id']&&opt['--original']||opt['--dry-run']&&opt['--apply'])throw Error('Choose one action')
   if(['install','uninstall','restore','backups'].includes(cmd)){
-    if(cmd==='install'&&!opt['--dry-run'])require('./db.cjs').open(()=>{})
+    if(cmd==='install'){
+      settings.locate(opt['--project'])
+      cap(arg)
+      require('./budget.cjs').load()
+      if(!opt['--dry-run'])require('./db.cjs').open(()=>{})
+    }
     const messages=[],log=console.log
     if(json)console.log=(...a)=>messages.push(a.join(' '))
     try{settings.edit(cmd,arg,opt['--project'],opt['--dry-run'],opt['--original']?'original':opt['--id'])}

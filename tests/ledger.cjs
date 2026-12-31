@@ -11,8 +11,19 @@ test('legacy slot import, stale lock ignored and second migration refused',()=>{
   const state=require('../src/state.cjs')
   state.reserve(event(1),2)
   fs.mkdirSync(path.join(dir,'history','active.lock'),{recursive:true})
-  assert.throws(()=>history.record(event(2),2),/migrate/)
+  const log=path.join(dir,'history','2026-01-01.jsonl')
+  const entry={tool:'Agent',time:Date.now()-10*86400000,session:'a'.repeat(16),request:'b'.repeat(16),project:'c'.repeat(16),decision:'ALLOW'}
+  const valid=JSON.stringify(entry)+'\n'
+  fs.writeFileSync(log,valid+'{')
+  assert.throws(()=>migrate(false),/jsonl:2/)
+  assert.ok(!fs.existsSync(db.file))
+  assert.throws(()=>migrate(true),/jsonl:2/)
+  fs.writeFileSync(log,valid)
+  assert.equal(migrate(false).slots,1)
+  assert.throws(()=>history.record(event(2),2),/migra/i)
   assert.equal(migrate(true).sessions,1)
+  assert.equal(fs.readFileSync(log,'utf8'),valid)
+  assert.equal(db.open(c=>c.prepare('SELECT count(*) n FROM events').get().n),1)
   assert.throws(()=>migrate(true),/refused/)
   history.record(event(1),2)
   assert.equal(history.status()[0].used,1)
@@ -57,7 +68,9 @@ test('doctor tolerates invalid JSON, repairs counters, protects recent rows',()=
   db.write(c=>c.exec('UPDATE sessions SET used=9'))
   assert.ok(doctor(dir,true).checks.some(c=>c.name==='repair'&&c.status==='ok'))
   assert.equal(history.status()[0].used,2)
-  assert.equal(gc(1,true).events,0)
+  const before=history.read(30).length
+  assert.equal(gc(1,true).events,1)
+  assert.equal(history.read(30).length,before-1)
 })
 test('incremental audit cache replaces one path and prices exact model',async()=>{
   const src=event(1).transcript_path
@@ -87,4 +100,20 @@ test('USD enforcement uses configured per-million rates and refuses missing pric
   const src=event(1).transcript_path
   fs.writeFileSync(src,JSON.stringify({type:'assistant',timestamp:new Date().toISOString(),message:{id:'usd',model:'fixture',usage:{input_tokens:1000000}}}))
   assert.equal(history.record(event(55),10),'dailyEstimatedUSD')
+})
+
+test('live evidence expires when a handler is installed again',()=>{
+  const cfg=require('../src/settings.cjs')
+  const project=path.join(dir,'doctor project')
+  fs.mkdirSync(project)
+  cfg.edit('install',1,project)
+  const file=cfg.locate(project)
+  const req={...event(300),session_id:'fresh',cwd:project}
+  const model={type:'assistant',timestamp:new Date().toISOString(),message:{id:'demo',model:'fixture',usage:{input_tokens:1}}}
+  fs.writeFileSync(req.transcript_path,JSON.stringify(model))
+  history.record(req,1)
+  assert.ok(doctor(project,false,true).ok)
+  const later=new Date(Date.now()+3000)
+  fs.utimesSync(file,later,later)
+  assert.equal(doctor(project,false,true).ok,false)
 })
