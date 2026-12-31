@@ -116,3 +116,19 @@ test('project aliases share the installed handler project', (t) => {
   assert.equal(projectKey(real), projectKey(alias))
   assert.equal(projectKey(real, { [alias]: 'fixed' }), projectKey(alias, { [real]: 'fixed' }))
 })
+test('audit warns about unfamiliar assistant fields on each cached scan', async () => {
+  const fixture = path.join(home, 'shape.jsonl')
+  const timestamp = new Date().toISOString()
+  fs.writeFileSync(fixture, [
+    {type:'assistant',sessionId:'shape',timestamp,message:{id:'a',usage:{input_tokens:11}}},
+    {type:'assistant',sessionId:'shape',timestamp,message:{id:'b',usage:{tokens_in:99}}},
+    {type:'event',message:{role:'assistant',usage:{tokens_in:22}}},
+  ].map(r=>JSON.stringify(r)).join('\n'))
+  for (let i=0;i<2;i++) {
+    const result = await audit(fixture,{ cache:true })
+    assert.equal(result.shapeGaps,2)
+    assert.equal(result.assistantShapes,3)
+    assert.equal(result.rows[0].input,11)
+    assert.equal(result.cached,0)
+  }
+})

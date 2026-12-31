@@ -106,7 +106,7 @@ async function audit(source, options = {}) {
   const groups = new Map(),
     visited = new Set(),
     now = Date.now()
-  const stats = { logs: 0, failed: 0, skipped: 0, links: 0, undated: 0, cached: 0 }
+  const stats = { logs: 0, failed: 0, skipped: 0, links: 0, undated: 0, cached: 0, assistantShapes: 0, shapeGaps: 0 }
   const events = partition(dir, 'events'),
     patterns = partition(dir, 'patterns')
   try {
@@ -202,6 +202,7 @@ async function audit(source, options = {}) {
     }
     stats.historyUnavailable = stats.historyStatus !== 'available'
     const daily = {}
+    if (stats.shapeGaps) console.error('Transcript shape gaps:', stats.shapeGaps, 'assistant records. Usage may be incomplete.')
     const prices = demo
       ? (options.demoPrices ?? { 'demo-model': [3, 15, 0.3, 3.75] })
       : limits.prices || {}

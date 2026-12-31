@@ -137,7 +137,7 @@ function validCache(row) {
     )
   )
 }
-const schema = 'tokenbrake/3'
+const schema = 'tokenbrake/4'
 async function checkCache(dest, header) {
   const digest = require('node:crypto').createHash('sha256')
   let number = 0,
@@ -176,7 +176,10 @@ async function* records(file, { cache, names }, stats) {
     if (valid) {
       stats.cached++
       for await (const line of lines(dest)) {
-        if (line !== header && !line.startsWith('end:')) yield JSON.parse(line)
+        if (line !== header && !line.startsWith('end:')) {
+          stats.assistantShapes = (stats.assistantShapes || 0) + 1
+          yield JSON.parse(line)
+        }
       }
       return
     }
@@ -209,6 +212,18 @@ async function* records(file, { cache, names }, stats) {
         r = JSON.parse(line)
       } catch {
         r = null
+      }
+      if (r?.type === 'assistant' || r?.message?.role === 'assistant' || r?.role === 'assistant') {
+        stats.assistantShapes = (stats.assistantShapes || 0) + 1
+        const usage = r.message?.usage
+        if (r.type !== 'assistant' || typeof r.sessionId !== 'string' || !r.sessionId ||
+            typeof r.message?.id !== 'string' || !r.message.id ||
+            !Number.isFinite(Date.parse(r.timestamp)) ||
+            !['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens']
+              .some(k => Number.isSafeInteger(usage?.[k]) && usage[k] >= 0)) {
+          stats.shapeGaps = (stats.shapeGaps || 0) + 1
+          bad = true
+        }
       }
       try {
         a = r ? normalize(r) : null
