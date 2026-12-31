@@ -35,7 +35,7 @@ class Server(http.server.BaseHTTPRequestHandler):
 
 def exercise(base, server):
     env = {k:v for k,v in os.environ.items() if k.upper() in
-           ('PATH','PATHEXT','SYSTEMROOT','COMSPEC','TEMP','TMP','WINDIR','LANG','LOCALAPPDATA')}
+           ('PATH','PATHEXT','SYSTEMROOT','COMSPEC','TEMP','TMP','WINDIR','LANG','LOCALAPPDATA','CLAUDE_CODE_GIT_BASH_PATH')}
     env.update(HOME=str(base), USERPROFILE=str(base), BRAKE_HOME=str(base/'state'),
                CLAUDE_CONFIG_DIR=str(base/'config'), ANTHROPIC_API_KEY='loopback-test',
                ANTHROPIC_BASE_URL='http://127.0.0.1:'+str(server.server_port),
@@ -60,7 +60,13 @@ def exercise(base, server):
           'decisions',[r['decision'] for r in rows])
     if not rows and (base/'debug.log').exists():
         debug=(base/'debug.log').read_text(errors='replace')
-        print('shell launch denied:', 'EPERM' in debug, 'Agent hook mentioned:', 'PreToolUse:Agent' in debug)
+        blocked = sum('PreToolUse:Agent' in line and 'EPERM' in line and
+                      'uv_spawn' in line and 'Hook failed to run' in line
+                      for line in debug.splitlines())
+        if blocked:
+            raise RuntimeError(f'Claude could not start the Agent hook shell ({blocked} EPERM failures). '
+                               'No decisions recorded. Live enforcement is unverified.')
+        print('Agent hook mentioned:', 'PreToolUse:Agent' in debug)
     assert result.returncode==0 and Server.denied
     assert sorted(r['decision'] for r in rows)==['ALLOW','DENY']
     assert all(r['live'] for r in rows)
