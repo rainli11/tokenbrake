@@ -124,3 +124,31 @@ test('invalid fingerprint preserves usage and explicit rotation restores duplica
   records.rotateFingerprint()
   assert.match(records.normalize(row)[5][0][2], /^[a-f0-9]{16}$/)
 })
+test('interrupted limits save restores the correct version and detects missing saved limits', () => {
+  const store = require('../src/db.cjs')
+  const journal = require('../src/limits-journal.cjs')
+  const before = fs.readFileSync(budget.file, 'utf8')
+  const after = JSON.stringify({ ...JSON.parse(before), globalDailyCalls: 99 })
+  const used = () => store.open(db => db.prepare('SELECT count(*) AS n FROM slots').get().n, { readOnly: true })
+  const slots = used()
+  try {
+    assert.throws(() => store.write(db => {
+      journal.stage(db, 'interrupted-test', before, after)
+      throw Error('Interrupted before commit')
+    }), /Interrupted before commit/)
+    assert.equal(fs.readFileSync(budget.file, 'utf8'), after)
+    assert.deepEqual(budget.load(), JSON.parse(before))
+    assert.equal(fs.readFileSync(budget.file, 'utf8'), before)
+    store.write(db => journal.stage(db, 'committed-test', before, after))
+    assert.equal(budget.load().globalDailyCalls, 99)
+    assert.equal(fs.existsSync(path.join(home, 'limits.pending.json')), false)
+    assert.equal(used(), slots)
+    fs.unlinkSync(budget.file)
+    assert.throws(() => budget.load(), { code: 'LIMITS_MISSING' })
+    assert.match(require('../src/hook.cjs')(JSON.stringify(event(100)), 2), /LIMITS_MISSING/)
+    const { doctor } = require('../src/doctor.cjs')
+    assert.ok(doctor(home).checks.some(c => c.name === 'limits' && c.status === 'error'))
+  } finally {
+    fs.writeFileSync(budget.file, before)
+  }
+})

@@ -63,10 +63,11 @@ function validate(obj) {
   }
   return obj
 }
-function load() {
-  if (!fs.existsSync(file)) return {}
+function load(resolvePending = true) {
+  const raw = require('./limits-journal.cjs').readLimits(resolvePending)
+  if (raw === null) return {}
   try {
-    return validate(JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')))
+    return validate(JSON.parse(raw.replace(/^\uFEFF/, '')))
   } catch {
     throw Error('Invalid limits.json. Check JSON, positive limits, timezone, reset and prices.')
   }

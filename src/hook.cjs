@@ -15,7 +15,7 @@ function hook(raw, limit, matched = false) {
     if (!reason) return
     return require('./decisions.cjs').explain(reason)
   } catch (e) {
-    const code = ['BUSY', 'LEDGER_MISSING'].includes(e.code) ? e.code : 'VERIFY'
+    const code = ['BUSY', 'LEDGER_MISSING', 'LIMITS_MISSING'].includes(e.code) ? e.code : 'VERIFY'
     return require('./decisions.cjs').explain(code)
   }
 }

@@ -60,6 +60,9 @@ function record(event, limit, t) {
       }
     }
     return store.transaction(db, () => {
+      require('./limits-journal.cjs').recover(db)
+      if (JSON.stringify(budget.load(false)) !== JSON.stringify(limits))
+        throw Object.assign(Error('Limits changed during admission. Retry.'), { code: 'BUSY' })
       const now = t ?? Date.now(),
         day = clock(now)
       const policy = key(JSON.stringify(limits))

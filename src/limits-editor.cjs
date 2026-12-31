@@ -2,6 +2,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { randomUUID } = require('node:crypto')
 const budget = require('./budget.cjs')
+const journal = require('./limits-journal.cjs')
 const store = require('./db.cjs')
 const { home, mkdir } = require('./state.cjs')
 const { hash, sessionKey } = require('./policy.cjs')
@@ -17,17 +18,6 @@ function read(file) {
   const raw = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null
   const limits = budget.validate(JSON.parse((raw ?? '{}').replace(/^\uFEFF/, '')))
   return { raw, limits, revision: hash(JSON.stringify(raw)) }
-}
-function replace(file, content) {
-  const tmp = file + '.' + randomUUID()
-  try {
-    fs.writeFileSync(tmp, content, { flag: 'wx', mode: 0o600, flush: true })
-    fs.renameSync(tmp, file)
-  } finally {
-    try {
-      fs.unlinkSync(tmp)
-    } catch {}
-  }
 }
 function editable(limits) {
   return {
@@ -135,6 +125,7 @@ function meteringReadiness(roots, limits) {
 function editor(project, meteringRoots) {
   let pending
   function state() {
+    journal.readLimits()
     const { limits, revision } = read(budget.file)
     const day = budget.clock(limits)(Date.now())
     let usage = null
@@ -171,6 +162,7 @@ function editor(project, meteringRoots) {
     }
   }
   function preview(data) {
+    journal.readLimits()
     pending = null
     const before = read(budget.file)
     if (data.revision !== before.revision) throw Error('配置已改变，请重新读取。')
@@ -199,31 +191,22 @@ function editor(project, meteringRoots) {
     }
     check()
     mkdir(home)
-    let written = false
-    try {
-      store.write((db) => {
-        check()
-        budget.ensureBasis(db, before.limits)
-        if (
-          budget.basis(next) !== budget.basis(before.limits) ||
-          (!before.limits.dailyEstimatedUSD && next.dailyEstimatedUSD)
-        ) {
-          reprice(db, next, budget.clock(next)(Date.now()))
-          db.prepare("UPDATE meta SET v=? WHERE k='basis'").run(budget.basis(next))
-        }
-        read(backup)
-        replace(backup, before.raw ?? '{}\n')
-        check()
-        replace(budget.file, content)
-        written = true
-      })
-    } catch (e) {
-      if (written && read(budget.file).raw === content) {
-        if (before.raw === null) fs.unlinkSync(budget.file)
-        else replace(budget.file, before.raw)
+    store.write((db) => {
+      journal.recover(db)
+      check()
+      budget.ensureBasis(db, before.limits)
+      if (
+        budget.basis(next) !== budget.basis(before.limits) ||
+        (!before.limits.dailyEstimatedUSD && next.dailyEstimatedUSD)
+      ) {
+        reprice(db, next, budget.clock(next)(Date.now()))
+        db.prepare("UPDATE meta SET v=? WHERE k='basis'").run(budget.basis(next))
       }
-      throw e
-    }
+      read(backup)
+      check()
+      journal.stage(db, id, before.raw, content)
+    })
+    journal.settle()
     return state()
   }
   return { state, preview, apply }
