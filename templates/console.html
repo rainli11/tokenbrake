@@ -6,15 +6,16 @@
 @media(max-width:790px){.grid{grid-template-columns:1fr}.cards{grid-template-columns:1fr 1fr}.cards,.grid{gap:10px}article,section,aside{padding:15px}article strong{font-size:23px}header div,main{padding-inline:14px}header span{display:none}h1{font-size:21px}header strong{font-size:18px}}
 nav{display:flex;gap:4px;margin-bottom:22px;padding:4px;background:#e7edf2;width:fit-content;border-radius:11px}nav button{background:none;border:none;color:#586680}nav [aria-pressed=true]{background:white;font-weight:600;color:#09685e;box-shadow:0 1px 5px #14304014}
 #budgetPanel{padding:26px}#quotaFields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:22px 0 14px}
-#budgetPanel input{display:block;width:100%;text-align:left;border-radius:8px;padding:10px 12px;border:1px solid #cfd9e2;margin:6px 0;font:inherit;min-width:0}
+#budgetPanel input:not([hidden]){display:block;width:100%;text-align:left;border-radius:8px;padding:10px 12px;border:1px solid #cfd9e2;margin:6px 0;font:inherit;min-width:0}
 #budgetPanel label{font-size:13px;font-weight:600;min-width:0}#budgetPanel small{font-weight:400}
 .rate{display:grid;grid-template-columns:2fr repeat(4,1fr) auto;align-items:end;gap:12px;margin:16px 0}
 .rate button{margin-bottom:6px}.intro{margin-top:8px}hr{border:none;border-top:1px solid #e5e9ef;margin:24px 0}.budgetActions{margin-top:18px}
 #changes{max-height:45vh;overflow:auto;overflow-wrap:anywhere}#changes div,#limitMsg:not(:empty){padding:10px 14px;background:#eaf4f3;border-radius:8px;margin:10px 0}
 @media(max-width:790px){#quotaFields,.rate{grid-template-columns:1fr 1fr;gap:10px}.rate label:first-child{grid-column:1/-1}.rate{padding:10px 0;border-bottom:1px solid #ddd}#budgetPanel{padding:16px}}
+#monitor{margin:0 0 20px;padding:14px 18px;border-left:4px solid #087869}#monitor[data-level="1"],#monitor[data-level="2"]{border-left-color:#c66616;background:#fff8ed}#monitor[data-level="3"]{border-left-color:#be352a;background:#fff2ef}#healthData{overflow-wrap:anywhere}#lang{background:#273953;border-color:#597087;color:white;font-size:13px;padding:5px 10px}#mode{font-size:12px}@media(max-width:520px){header div{gap:7px}#mode{font-size:10px}.logo{display:none}header strong{font-size:16px}#quotaFields{grid-template-columns:1fr}.rate{grid-template-columns:repeat(2,minmax(0,1fr))}nav button{padding:8px}}
 </style>
-<header><div><i class="logo"></i><strong>TokenBrake</strong><span> /　Claude Code 管理台</span><b class="push" id="mode">本机连接中</b></div></header>
-<main><nav aria-label="功能"><button id="overviewTab" aria-pressed="true">用量概览</button><button id="budgetTab" aria-pressed="false">每日预算与价格</button></nav><div id="overview">
+<header><div><i class="logo"></i><strong>TokenBrake</strong><span> /　Claude Code 管理台</span><b class="push" id="mode">本机连接中</b><button id="lang">English</button></div></header>
+<main><section id="monitor"><div class="flex"><b id="healthTitle" role="status">读取预算中…</b><small id="checked" class="push"></small><select id="interval" aria-label="账本刷新频率"><option value="0">手动更新</option><option value="10">每 10 秒</option><option value="30">每 30 秒</option><option value="60">每 60 秒</option></select><button id="refreshLedger">更新账本</button></div><p id="healthData"></p></section><nav aria-label="功能"><button id="overviewTab" aria-pressed="true">用量概览</button><button id="budgetTab" aria-pressed="false">每日预算与价格</button></nav><div id="overview">
 <div class="flex"><h1>委派与用量</h1><select class="push" id="days" aria-label="扫描范围"><option value="7">近 7 天</option><option value="14">近 14 天</option><option value="30" selected>近 30 天</option><option value="90">近 90 天</option></select><button id="reload">重新扫描</button></div>
 <p id="scope"></p><div role="alert" id="error"></div><div role="status" id="notice"></div>
 <div class="cards">
@@ -42,7 +43,7 @@ nav{display:flex;gap:4px;margin-bottom:22px;padding:4px;background:#e7edf2;width
 <div id="quotaFields"></div>
 <p id="coverage"></p><p id="scenario" class="legend"></p>
 <hr>
-<div class="flex"><h2>模型价格</h2><button class="push" id="addRate">＋ 添加模型</button></div>
+<div class="flex"><h2>模型价格</h2><input id="priceFile" type="file" accept=".json,application/json" hidden><button class="push" id="importRates">导入 JSON</button><button id="exportRates">导出价格</button><button id="addRate">＋ 添加模型</button></div>
 <p class="intro">填写日志中的完整模型 ID。单价单位为每百万 Token 的美元数，四项都要填，免费项填 0。请按实际合同核对。</p>
 <div id="rates"></div>
 <p id="emptyRates">尚未配置价格。添加模型后可估算费用。</p>
@@ -61,6 +62,73 @@ nav{display:flex;gap:4px;margin-bottom:22px;padding:4px;background:#e7edf2;width
 </main>
 <dialog id="confirm"><h2 id="title"></h2><p id="file"></p><div id="diff"></div><p id="detail"></p><div class="flex"><button id="cancel">取消</button><button class="primary push" id="apply">确认修改</button></div></dialog>
 <script>
+let english=false
+const tr=(zh,en)=>english?en:zh
+const translations={
+  "TokenBrake · 本地管理台": "TokenBrake · Local console",
+  "/　Claude Code 管理台": "/ Claude Code console",
+  "本机连接中": "Connecting",
+  "读取预算中…": "Reading budget…",
+  "手动更新": "Manual",
+  "每 10 秒": "Every 10 s",
+  "每 30 秒": "Every 30 s",
+  "每 60 秒": "Every 60 s",
+  "更新账本": "Refresh ledger",
+  "用量概览": "Overview",
+  "每日预算与价格": "Budgets & pricing",
+  "委派与用量": "Delegations and usage",
+  "近 7 天": "Last 7 days",
+  "近 14 天": "Last 14 days",
+  "近 30 天": "Last 30 days",
+  "近 90 天": "Last 90 days",
+  "重新扫描": "Rescan",
+  "子代理调用": "Subagent calls",
+  "重复委派": "Repeated calls",
+  "同会话内参数完全一致": "Same inputs within one session",
+  "原始 Token 量": "Raw tokens",
+  "含缓存读取和写入": "Includes cache reads and writes",
+  "估算费用": "Estimated cost",
+  "按模型单价估算": "Based on model rates",
+  "每日用量": "Daily usage",
+  "Token 数": "Tokens",
+  "估算费用 · USD": "Estimated USD",
+  "选择柱形查看当天数据，仅展示有记录的日期。": "Select a bar for daily details. Only recorded days are shown.",
+  "项目委派上限": "Project cap",
+  "未读取": "Loading",
+  "每会话最多调用": "Calls per session",
+  "次": "calls",
+  "模拟仅计算当前窗口，不含加额和更早的调用。调整滑块不会写入配置。": "Simulation covers this window only and excludes grants and earlier calls. The slider does not change settings.",
+  "预览安装": "Preview install",
+  "预览卸载": "Preview removal",
+  "会话明细": "Session details",
+  "只看模拟超限": "Over cap only",
+  "会话 · 点击展开": "Session · expand",
+  "委派": "Calls",
+  "重复": "Repeats",
+  "Token 量": "Tokens",
+  "模拟超限": "Simulated excess",
+  "上一页": "Previous",
+  "下一页": "Next",
+  "每日预算": "Daily budgets",
+  "重新读取": "Reload",
+  "这些规则作用于同一状态目录下的所有已安装项目。每项目上限分别计数。留空即关闭该规则。": "Rules apply to every hooked project sharing this state directory. Each project has its own counter. Leave a field blank to disable it.",
+  "模型价格": "Model rates",
+  "导入 JSON": "Import JSON",
+  "导出价格": "Export rates",
+  "＋ 添加模型": "＋ Add model",
+  "填写日志中的完整模型 ID。单价单位为每百万 Token 的美元数，四项都要填，免费项填 0。请按实际合同核对。": "Enter the exact model ID and all four prices in USD per million tokens. Use zero for free items. Check your contract rates.",
+  "尚未配置价格。添加模型后可估算费用。": "No rates configured. Add a model to estimate costs.",
+  "Token 上限含缓存读写。费用上限仅约束后续委派，无法中止进行中的任务。严格模式下，模型缺价可能阻止新委派。": "Token limits include cache reads and writes. Cost limits affect future delegations only. Missing prices may block new calls in strict mode.",
+  "恢复上一版…": "Restore previous…",
+  "预览并保存": "Preview changes",
+  "确认预算变更": "Confirm budget changes",
+  "当天已记录用量按新单价重新估算。更早的账本金额保留原值。保存不会重置已用次数，也不会安装 Hook。": "Today’s usage will be repriced. Earlier days keep their recorded cost. Saving preserves counts and does not install hooks.",
+  "取消": "Cancel",
+  "确认保存": "Save changes",
+  "此上限仅适用于后续 Agent / Task 调用。已运行的任务仍可产生费用，拥有 Shell 权限的代理可绕过本地限制。请在服务商侧设置财务限额。": "Limits only affect future Agent and Task calls. Running work can still incur charges. Shell access can bypass local controls. Use a provider spending limit.",
+  "确认修改": "Confirm changes"
+}
+
 const snapshot=/*DEMO_DATA*/null
 const $=id=>document.getElementById(id)
 const text=(id,v)=>{$(id).textContent=v}
@@ -72,14 +140,14 @@ if(!snapshot&&secret)history.replaceState(null,'',location.pathname)
 let offlineValues={globalDailyCalls:null,projectDailyCalls:null,dailyObservedTokens:null,dailyEstimatedUSD:null,prices:[['demo-model',[3,15,0.3,3.75]]]}
 let offlinePrior,offlinePreview
 function simulate(route,body){
- if(route==='state')return {demo:true,project:'离线样例',limit:null}
+ if(route==='state')return {demo:true,project:tr("离线样例","Offline sample"),limit:null}
  if(route==='limits')return {values:offlineValues,canUndo:!!offlinePrior,timezone:'UTC',reset:'00:00'}
  if(route==='limits/preview'){
   const to=body.undo?offlinePrior:body.values
-  if(!to)throw Error('没有可恢复的设置。')
-  if(new Set(to.prices.map(r=>r[0])).size!==to.prices.length)throw Error('模型 ID 重复。')
-  if(to.dailyEstimatedUSD&&!to.prices.some(r=>r[0]==='demo-model'))throw Error('试算费用上限需要 demo-model 单价。')
-  if(JSON.stringify(to)===JSON.stringify(offlineValues))throw Error('配置没有变化。')
+  if(!to)throw Error(tr("没有可恢复的设置。","Nothing to restore."))
+  if(new Set(to.prices.map(r=>r[0])).size!==to.prices.length)throw Error(tr("模型 ID 重复。","Duplicate model ID."))
+  if(to.dailyEstimatedUSD&&!to.prices.some(r=>r[0]==='demo-model'))throw Error(tr("试算费用上限需要 demo-model 单价。","A price for demo-model is required to simulate a cost limit."))
+  if(JSON.stringify(to)===JSON.stringify(offlineValues))throw Error(tr("配置没有变化。","No changes."))
   offlinePreview={from:offlineValues,to}
   return offlinePreview
  }
@@ -101,35 +169,35 @@ function simulate(route,body){
   sample.unpriced=sample.rows.reduce((n,r)=>n+r.unpriced,0)
   return sample
  }
- throw Error('离线样例不修改项目。')
+ throw Error(tr("离线样例不修改项目。","The offline sample cannot modify projects."))
 }
 
 async function api(route,body={}){
  if(snapshot)return simulate(route,body)
- if(!secret)throw Error('请重新打开终端显示的完整私密链接。')
+ if(!secret)throw Error(tr("请重新打开终端显示的完整私密链接。","Reopen the full private link from the terminal."))
  const r=await fetch('/'+route,{method:'POST',headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},body:JSON.stringify(body)})
  const obj=await r.json()
- if(!r.ok)throw Error(obj.error||'连接已失效，请从终端重启管理台。')
+ if(!r.ok)throw Error(obj.error||tr("连接已失效，请从终端重启管理台。","Connection expired. Restart the console."))
  return obj
 }
 function failure(e){
- if(e.message.startsWith('No logs found'))return text('error','未找到 Claude Code 日志。可用 --logs 指定日志目录或 JSONL 文件，仍可管理项目设置。')
- if(e.message.startsWith('No matching sessions'))return text('error','当前时间段没有可分析的会话，请尝试更长的时间范围。')
- text('error',e.message==='Failed to fetch'?'管理台已断开，请检查终端。':e.message)}
+ if(e.message.startsWith('No logs found'))return text('error',tr("未找到 Claude Code 日志。可用 --logs 指定日志目录或 JSONL 文件，仍可管理项目设置。","No Claude Code logs found. Pass --logs with a folder or JSONL file. Project settings are still available."))
+ if(e.message.startsWith('No matching sessions'))return text('error',tr("当前时间段没有可分析的会话，请尝试更长的时间范围。","No sessions in this window. Try a longer range."))
+ text('error',e.message==='Failed to fetch'?tr("管理台已断开，请检查终端。","Disconnected. Check the terminal."):e.message)}
 function update(info){
  state=info
- text('mode',snapshot?'●  离线演示':state.demo?'●  临时演示':'●  仅本机')
- text('scope',state.demo?'合成日志 · 示例价格 · 不影响真实项目':'用量汇总整个日志来源，可能包含多个项目。委派上限只影响指定项目。')
- text('path',state.project)
- text('badge',state.disabled?'已禁用':state.duplicate?'重复配置':state.limit?'已配置 '+state.limit+' 次':'未安装')
+ text('mode',snapshot?tr("●  离线演示","● Offline sample"):state.demo?tr("●  临时演示","● Sandbox"):tr("●  仅本机","● Local only"))
+ text('scope',state.demo?tr("合成日志 · 示例价格 · 不影响真实项目","Synthetic logs and illustrative rates. Real projects are unaffected."):tr("用量汇总整个日志来源，可能包含多个项目。委派上限只影响指定项目。","Usage covers the full log source, which can include multiple projects. The cap applies to the selected project only."))
+ text('path',state.demo?tr('演示项目','Sample project'):state.project)
+ text('badge',state.disabled?tr("已禁用","Disabled"):state.duplicate?tr("重复配置","Duplicate hooks"):state.limit?tr("已配置 ","Configured: ")+state.limit+tr(" 次"," calls"):tr("未安装","Not installed"))
  $('install').disabled=state.disabled
- $('install').textContent=state.limit?'预览修改':'预览安装'
+ $('install').textContent=state.limit?tr("预览修改","Preview update"):tr("预览安装","Preview install")
  $('remove').hidden=!state.limit
  $('days').hidden=state.demo
  $('reload').hidden=!!snapshot
  document.querySelector('.actions').hidden=!!snapshot
  $('slider').value=$('cap').value=state.limit||2
- if(snapshot)text('status','离线样例仅供模拟。运行 node cli.cjs ui --demo 可试用安装和卸载。')
+ if(snapshot)text('status',tr("离线样例仅供模拟。运行 node cli.cjs ui --demo 可试用安装和卸载。","Offline simulation only. Run node cli.cjs ui --demo to test installation and removal."))
 }
 function chart(){
  const metric=$('metric').value
@@ -139,7 +207,7 @@ function chart(){
  const area=$('chart')
  area.replaceChildren()
  text('start',dates[0]||'');text('end',dates.at(-1)||'')
- text('point',dates.length?'':'没有可绘制的日期记录')
+ text('point',dates.length?'':tr("没有可绘制的日期记录","No dated records"))
  dates.forEach((day,i)=>{
   const b=document.createElement('button')
   const label=day+'　'+(metric==='tokens'?fmt(values[i])+' tokens':money(values[i]))
@@ -155,21 +223,21 @@ function chart(){
   area.append(b)
   if(i===dates.length-1)b.onclick()
  })
- text('trend',data.alerts.length?'用量异常提醒 · '+data.alerts.join('、')+' 的 Token 量超过近期活跃日均值两倍。':'仅展示有记录的日期。选择柱形查看当天数据。')
+ text('trend',data.alerts.length?tr("用量异常提醒 · ","Usage alert · ")+data.alerts.join('、')+tr(" 的 Token 量超过近期活跃日均值两倍。"," exceeded twice the recent active-day average."):tr("仅展示有记录的日期。选择柱形查看当天数据。","Select a bar for details. Only recorded days are shown."))
 }
 function table(){
  const n=Number($('cap').value)
  const ok=$('cap').checkValidity()&&n>0
  $('install').disabled=!state||state.disabled||!ok
- if(!ok){text('impact','请输入 1 至 99 的整数');$('rows').replaceChildren();text('count','');$('prev').disabled=$('next').disabled=true;return}
+ if(!ok){text('impact',tr("请输入 1 至 99 的整数","Use a whole number from 1 to 99."));$('rows').replaceChildren();text('count','');$('prev').disabled=$('next').disabled=true;return}
  $('slider').value=n
- if(!data){text('impact','暂无日志可模拟');return}
+ if(!data){text('impact',tr("暂无日志可模拟","No data to simulate."));return}
  const over=data.rows.filter(r=>r.calls>n)
- text('impact',over.length+' 个会话合计超出 '+over.reduce((a,r)=>a+r.calls-n,0)+' 次')
+ text('impact',over.length+tr(" 个会话合计超出 "," sessions over cap by a total of ")+over.reduce((a,r)=>a+r.calls-n,0)+tr(" 次"," calls"))
  const list=$('filter').checked?over:data.rows
  const max=Math.max(1,Math.ceil(list.length/20))
  page=Math.min(page,max-1)
- text('count',list.length+' 个会话 · 第 '+(page+1)+' / '+max+' 页')
+ text('count',list.length+tr(" 个会话 · 第 "," sessions · page ")+(page+1)+' / '+max+tr(" 页",""))
  $('prev').disabled=page===0;$('next').disabled=page===max-1
  $('rows').replaceChildren()
  for(const r of list.slice(page*20,page*20+20)){
@@ -179,13 +247,26 @@ function table(){
   title.textContent=r.id
   box.append(title)
   const detail=document.createElement('p')
-  detail.textContent='输入 '+fmt(r.input)+' · 输出 '+fmt(r.output)+' · 缓存读 '+fmt(r.read)+' · 写 '+fmt(r.write)+'。'+(r.admitted==null?'无可核对的账本记录。':'放行 '+r.admitted+' · 拒绝 '+r.denied+' · 未匹配 '+r.unmatched)+' '+r.patterns.map(p=>p.name+' '+p.hash+' × '+p.n).join(' / ')
+  detail.textContent=tr("输入 ","Input ")+fmt(r.input)+tr(" · 输出 "," · Output ")+fmt(r.output)+tr(" · 缓存读 "," · Cache read ")+fmt(r.read)+tr(" · 写 "," · Write ")+fmt(r.write)+'。'+(r.admitted==null?tr("无可核对的账本记录。","No ledger evidence."):tr("放行 ","Admitted ")+r.admitted+tr(" · 拒绝 "," · Denied ")+r.denied+tr(" · 未匹配 "," · Unmatched ")+r.unmatched)+' '+r.patterns.map(p=>p.name+' '+p.hash+' × '+p.n).join(' / ')
   box.append(detail);row.insertCell().append(box)
   for(const v of [r.calls,r.delegationRepeats,fmt(r.total),r.unpriced||!r.messages?'—':money(r.estimatedUSD),Math.max(0,r.calls-n)])row.insertCell().textContent=v
  }
 }
+function drawOverview(){
+  data.rows.sort((a,b)=>b.calls-a.calls)
+  const sum=k=>data.rows.reduce((t,r)=>t+r[k],0)
+  const priced=!data.unpriced&&data.rows.every(r=>r.messages>0)
+  text('calls',fmt(sum('calls')));text('repeat',fmt(sum('delegationRepeats')))
+  text('sessions',data.rows.length+tr(" 个会话 · Agent / Task"," sessions · Agent / Task"))
+  text('tokens',fmt(sum('total')));text('usd',priced?money(sum('estimatedUSD')):tr("未知","Unknown"))
+  text('price',data.demo&&priced?tr("演示价格，非实际账单","Sample rates, illustrative only"):priced?tr("按模型单价估算","Estimated from model rates"):tr("缺少价格或用量数据","Missing rates or usage"))
+  $('metric').options[1].disabled=!priced
+  if(!priced)$('metric').value='tokens'
+  text('notice',[data.failed||data.skipped?tr("部分数据未计入，失败文件 ","Partial data. Failed files: ")+data.failed+tr("，跳过记录 ",", skipped records: ")+data.skipped+'。':'',data.historyUnavailable&&!data.demo?tr("无法核对 Hook 历史。","Hook history unavailable."):''].join(' ').trim())
+  chart()
+}
 async function scan(){
- text('error','');text('notice','正在读取本地日志…');text('impact','');$('prev').disabled=$('next').disabled=true
+ text('error','');text('notice',tr("正在读取本地日志…","Reading local logs…"));text('impact','');$('prev').disabled=$('next').disabled=true
  $('reload').disabled=$('days').disabled=true
  data=null
  $('chart').replaceChildren();$('rows').replaceChildren()
@@ -193,17 +274,7 @@ async function scan(){
  for(const id of ['start','end','point','trend','count','sessions','price'])text(id,'')
  try{
   data=await api('audit',{days:Number($('days').value)})
-  data.rows.sort((a,b)=>b.calls-a.calls)
-  const sum=k=>data.rows.reduce((t,r)=>t+r[k],0)
-  const priced=!data.unpriced&&data.rows.every(r=>r.messages>0)
-  text('calls',fmt(sum('calls')));text('repeat',fmt(sum('delegationRepeats')))
-  text('sessions',data.rows.length+' 个会话 · Agent / Task')
-  text('tokens',fmt(sum('total')));text('usd',priced?money(sum('estimatedUSD')):'未知')
-  text('price',data.demo&&priced?'演示价格，非实际账单':priced?'按模型单价估算':'缺少价格或用量数据')
-  $('metric').options[1].disabled=!priced
-  if(!priced)$('metric').value='tokens'
-  text('notice',[data.failed||data.skipped?'部分数据未计入，失败文件 '+data.failed+'，跳过记录 '+data.skipped+'。':'',data.historyUnavailable&&!data.demo?'无法核对 Hook 历史。':''].join(' ').trim())
-  chart()
+  drawOverview()
  }catch(e){text('notice','');failure(e)}
  finally{$('reload').disabled=$('days').disabled=false;page=0;table()}
 }
@@ -211,10 +282,10 @@ async function plan(action){
  try{
   text('error','')
   preview=await api('preview',{action,limit:Number($('cap').value)})
-  text('title',action==='install'?'确认委派限制':'确认卸载')
+  text('title',action==='install'?tr("确认委派限制","Confirm session cap"):tr("确认卸载","Confirm removal"))
   text('file',preview.file)
-  text('diff',(preview.from?preview.from+' 次':'未安装')+'　→　'+(preview.to?preview.to+' 次 / 会话':'卸载'))
-  text('detail','将备份设置并'+(preview.to?'写入':'移除')+' PreToolUse、PostToolUse、Stop 和 SubagentStop。'+(state.demo?'仅影响演示目录。':'修改后请重启 Claude Code。'))
+  text('diff',(preview.from?preview.from+tr(" 次"," calls"):tr("未安装","Not installed"))+'　→　'+(preview.to?preview.to+tr(" 次 / 会话"," calls per session"):tr("卸载","Remove")))
+  text('detail',tr("将备份设置并","Back up settings and ")+(preview.to?tr("写入","register "):tr("移除","remove"))+tr(" PreToolUse、PostToolUse、Stop 和 SubagentStop。"," PreToolUse, PostToolUse, Stop and SubagentStop. ")+(state.demo?tr("仅影响演示目录。","Sandbox only."):tr("修改后请重启 Claude Code。","Restart Claude Code after saving.")))
   $('confirm').showModal()
  }catch(e){failure(e)}
 }
@@ -222,7 +293,7 @@ $('apply').onclick=async()=>{
  $('apply').disabled=true
  try{
   update(await api('apply',{id:preview.id}));table()
-  text('status',state.demo?'已修改临时项目。':'已保存。重启 Claude Code，检查 /hooks 并验证真实委派。')
+  text('status',state.demo?tr("已修改临时项目。","Updated the sandbox."):tr("已保存。重启 Claude Code，检查 /hooks 并验证真实委派。","Saved. Restart Claude Code, check /hooks and verify a delegation."))
  }catch(e){failure(e)}finally{$('confirm').close();$('apply').disabled=false}
 }
 $('cancel').onclick=()=>$('confirm').close()
@@ -236,14 +307,14 @@ $('next').onclick=()=>{page++;table()}
 $('metric').onchange=()=>{if(data)chart()}
 $('reload').onclick=$('days').onchange=scan
 $('install').disabled=true;$('remove').hidden=true
-const rules={
- globalDailyCalls:'全局委派次数',
- projectDailyCalls:'每项目委派次数',
- dailyObservedTokens:'原始 Token 量',
- dailyEstimatedUSD:'估算费用（USD）'
-}
+const rules=()=>({
+ globalDailyCalls:tr("全局委派次数","Global calls"),
+ projectDailyCalls:tr("每项目委派次数","Calls per project"),
+ dailyObservedTokens:tr("原始 Token 量","Raw tokens"),
+ dailyEstimatedUSD:tr("估算费用（USD）","Estimated USD")
+})
 let saved,planned,dirty=false
-const rateLabels=['模型 ID','输入','输出','缓存读','缓存写']
+const rateLabels=()=>[tr("模型 ID","Model ID"),tr("输入","Input"),tr("输出","Output"),tr("缓存读","Cache read"),tr("缓存写","Cache write")]
 function inputField(parent,label,value,numeric=true){
  const box=document.createElement('label')
  box.textContent=label
@@ -251,26 +322,26 @@ function inputField(parent,label,value,numeric=true){
  input.type=numeric?'number':'text'
  input.value=value??''
  if(numeric){input.min=0;input.step='any'}
- input.oninput=()=>{dirty=true;text('limitMsg','尚未保存')}
+ input.oninput=()=>{dirty=true;text('limitMsg',tr("尚未保存","Unsaved changes"))}
  box.append(input);parent.append(box)
  return input
 }
 function addRate(name='',rates=[]){
  const row=document.createElement('div')
  row.className='rate'
- inputField(row,rateLabels[0],name,false).placeholder='如 demo-model'
- for(let i=0;i<4;i++)inputField(row,rateLabels[i+1],rates[i])
+ inputField(row,rateLabels()[0],name,false).placeholder=tr("如 demo-model","e.g. demo-model")
+ for(let i=0;i<4;i++)inputField(row,rateLabels()[i+1],rates[i])
  const del=document.createElement('button')
- del.textContent='移除';del.className='danger'
+ del.textContent=tr("移除","remove");del.className='danger'
  del.onclick=()=>{
-  row.remove();dirty=true;text('limitMsg','尚未保存')
+  row.remove();dirty=true;text('limitMsg',tr("尚未保存","Unsaved changes"))
   $('emptyRates').hidden=!!$('rates').children.length
  }
  row.append(del);$('rates').append(row);$('emptyRates').hidden=true
 }
 function renderLimits(info){
- saved=info;dirty=false
- text('resetTime',info.timezone+' · 每天 '+info.reset+' 重置')
+ saved=info;dirty=false;tracking(info)
+ text('resetTime',info.timezone+tr(" · 每天 "," · Daily reset at ")+info.reset+tr(" 重置",""))
  text('scenario','')
  if(state?.demo&&data){
    const values=info.values,perDay=new Map()
@@ -283,17 +354,17 @@ function renderLimits(info){
     (values.projectDailyCalls&&perDay.get(d)>=values.projectDailyCalls)||
     (values.dailyObservedTokens&&v.tokens>=values.dailyObservedTokens)||
     (values.dailyEstimatedUSD&&!data.unpriced&&v.estimatedUSD>=values.dailyEstimatedUSD))
-   text('scenario','样例中有 '+dates.length+' 天触及已设阈值。仅比较每日合计，不代表实际拦截次数。')
+   text('scenario',tr("样例中有 ","Sample days reaching a limit: ")+dates.length+tr(" 天触及已设阈值。仅比较每日合计，不代表实际拦截次数。",". Based on daily totals, not confirmed denials."))
  }
  $('quotaFields').replaceChildren()
  $('rates').replaceChildren()
- for(const [id,label] of Object.entries(rules)){
+ for(const [id,label] of Object.entries(rules())){
   const input=inputField($('quotaFields'),label,info.values[id])
-  input.id=id;input.placeholder='未启用'
+  input.id=id;input.placeholder=tr("未启用","Off")
   if(id!=='dailyEstimatedUSD'){input.step='1';input.min='1'}
   const current=info.usage?.[id]
   const hint=document.createElement('small')
-  hint.textContent=current==null?(state?.demo?'仅供演示':'当天用量未知'):'今日已用 '+(id==='dailyEstimatedUSD'?money(current):fmt(current))
+  hint.textContent=current==null?(state?.demo?tr("仅供演示","Sample only"):tr("当天用量未知","Usage unknown")):tr("今日已用 ","Used today: ")+(id==='dailyEstimatedUSD'?money(current):fmt(current))
   if(current!=null&&info.values[id]){
     const fraction=current/info.values[id]
     hint.textContent+=' · '+(fraction*100).toFixed(1)+'%'
@@ -301,33 +372,33 @@ function renderLimits(info){
     progress.max=info.values[id];progress.value=current;progress.setAttribute('aria-label',label)
     progress.style.cssText='display:block;width:100%;margin:6px 0;accent-color:'+(fraction>=.8?'#bf641b':'#087869')
     input.parentNode.append(progress)
-    if(fraction>=.8){hint.style.color='#994813';hint.textContent+=fraction>=1?' · 已达上限':' · 接近上限'}
+    if(fraction>=.8){hint.style.color='#994813';hint.textContent+=fraction>=1?tr(" · 已达上限"," · Limit reached"):tr(" · 接近上限"," · Near limit")}
   }
   input.parentNode.append(hint)
  }
- text('coverage',snapshot?'离线样例按合成日期试算，实际项目不会被修改。':info.usage?.gaps?'账本存在计量缺口，金额可能不完整。运行 doctor --metering 查看详情。':'当天用量来自 Hook 账本，与扫描窗口统计分开。')
+ text('coverage',snapshot?tr("离线样例按合成日期试算，实际项目不会被修改。","Synthetic dates only. Real projects are unaffected."):info.usage?.gaps?tr("账本存在计量缺口，金额可能不完整。运行 doctor --metering 查看详情。","Metering gaps detected. Totals may be incomplete. Run doctor --metering."):tr("当天用量来自 Hook 账本，与扫描窗口统计分开。","Today’s ledger is separate from the selected audit window."))
  $('emptyRates').hidden=false
  for(const [name,rates] of info.values.prices)addRate(name,rates)
  $('undoLimits').disabled=!info.canUndo
  $('saveLimits').disabled=false
- $('addRate').disabled=false
+ $('addRate').disabled=false;$('importRates').disabled=$('exportRates').disabled=false
  text('limitMsg','')
 }
 async function readLimits(){
- if(dirty&&!window.confirm('放弃未保存的编辑，重新读取配置？'))return
+ if(dirty&&!window.confirm(tr("放弃未保存的编辑，重新读取配置？","Discard unsaved changes and reload?")))return
  try{renderLimits(await api('limits'))}
  catch(e){text('limitMsg',e.message)}
 }
 function collect(){
  const values={}
- for(const id of Object.keys(rules)){
+ for(const id of Object.keys(rules())){
   const el=$(id)
-  if(!el.checkValidity()||el.value!==''&&el.valueAsNumber<=0)throw Error(rules[id]+' 必须为正数，次数和 Token 量须为整数。')
+  if(!el.checkValidity()||el.value!==''&&el.valueAsNumber<=0)throw Error(rules()[id]+tr(" 必须为正数，次数和 Token 量须为整数。"," must be positive. Counts and tokens require whole numbers."))
   values[id]=el.value===''?null:el.valueAsNumber
  }
  values.prices=Array.from($('rates').children,row=>{
   const [model,...rates]=row.querySelectorAll('input')
-  if(!model.value.trim()||rates.some(el=>el.value===''||!el.checkValidity()))throw Error('请补齐模型 ID 和四项非负单价。')
+  if(!model.value.trim()||rates.some(el=>el.value===''||!el.checkValidity()))throw Error(tr("请补齐模型 ID 和四项非负单价。","Enter a model ID and four nonnegative rates."))
   return [model.value.trim(),rates.map(el=>el.valueAsNumber)]
  })
  return values
@@ -340,11 +411,11 @@ function showChanges({from,to}){
   const item=document.createElement('div')
   const title=document.createElement('b')
   title.textContent=k
-  const format=v=>Array.isArray(v)?v.join(' / '):v??'关闭'
+  const format=v=>Array.isArray(v)?v.join(' / '):v??tr("关闭","Off")
   item.append(title,document.createElement('br'),format(a)+' → '+format(b))
   box.append(item)
  }
- for(const [key,label] of Object.entries(rules))line(label,from[key],to[key])
+ for(const [key,label] of Object.entries(rules()))line(label,from[key],to[key])
  const old=new Map(from.prices),next=new Map(to.prices)
  for(const model of new Set([...old.keys(),...next.keys()]))line(model,old.get(model),next.get(model))
 }
@@ -355,8 +426,8 @@ async function previewLimits(undo){
   if(!undo)payload.values=collect()
   planned=await api('limits/preview',payload)
   showChanges(planned)
-  text('confirmTitle',undo?'恢复上一版预算':'确认预算变更')
-  text('limitScope',snapshot?'只在当前页面试算，刷新即恢复，不写入文件。':state.demo?'只影响临时演示项目。':'将更改共享 limits.json，影响使用该目录的所有项目。仅保留上一版备份。')
+  text('confirmTitle',undo?tr("恢复上一版预算","Restore prior budget"):tr("确认预算变更","Confirm budget changes"))
+  text('limitScope',snapshot?tr("只在当前页面试算，刷新即恢复，不写入文件。","In-memory simulation only. Reload to reset."):state.demo?tr("只影响临时演示项目。","Sandbox only."):tr("将更改共享 limits.json，影响使用该目录的所有项目。仅保留上一版备份。","Changes affect all projects sharing limits.json. Only the previous version is backed up."))
   $('limitConfirm').showModal()
  }catch(e){text('limitMsg',e.message)}
 }
@@ -372,7 +443,7 @@ $('overviewTab').onclick=()=>{
  $('budgetTab').setAttribute('aria-pressed','false')
 }
 $('readLimits').onclick=readLimits
-$('addRate').onclick=()=>{addRate();dirty=true;text('limitMsg','尚未保存')}
+$('addRate').onclick=()=>{addRate();dirty=true;text('limitMsg',tr("尚未保存","Unsaved changes"))}
 $('saveLimits').onclick=()=>previewLimits(false)
 $('undoLimits').onclick=()=>previewLimits(true)
 $('cancelLimits').onclick=()=>$('limitConfirm').close()
@@ -382,17 +453,170 @@ $('applyLimits').onclick=async()=>{
   const result=await api('limits/apply',{id:planned.id})
   await scan()
   renderLimits(result)
-  text('limitMsg',snapshot?'已更新离线试算，返回用量概览查看。刷新页面可重置。':state.demo?'已保存临时规则。返回用量概览查看重新估算的金额。':'已保存。已安装的 Hook 将在下一次调用时读取新规则。')
+  text('limitMsg',snapshot?tr("已更新离线试算，返回用量概览查看。刷新页面可重置。","Simulation updated. See Overview or reload to reset."):state.demo?tr("已保存临时规则。返回用量概览查看重新估算的金额。","Sandbox saved. See Overview for updated costs."):tr("已保存。已安装的 Hook 将在下一次调用时读取新规则。","Saved. Installed hooks use the new policy on their next call."))
  }catch(e){text('limitMsg',e.message)}
  finally{$('limitConfirm').close();$('applyLimits').disabled=false}
 }
-for(const id of ['undoLimits','saveLimits','addRate'])$(id).disabled=true
+for(const id of ['undoLimits','saveLimits','addRate','importRates','exportRates'])$(id).disabled=true
 if(snapshot){
- text('saveLimits','预览试算')
- text('applyLimits','确认试算')
- text('readLimits','放弃编辑')
- text('mode','● 离线试算')
+ text('saveLimits',tr("预览试算","Preview simulation"))
+ text('applyLimits',tr("确认试算","Apply simulation"))
+ text('readLimits',tr("放弃编辑","Discard edits"))
+ text('mode',tr("● 离线试算","● Offline sample"))
 }
 
-api('state').then(info=>{update(info);return scan()}).catch(failure)
+const liveRules=['globalDailyCalls','projectDailyCalls','dailyObservedTokens','dailyEstimatedUSD']
+let latest=null,checking=false,pollTimer
+function tracking(info){
+ latest=info
+ const items=[]
+ let level=0
+ for(const [i,id] of liveRules.entries()){
+   const limit=info.values[id]
+   if(!limit)continue
+   const current=info.usage?.[id]
+   const name=tr(['全局次数','项目次数','Token','费用'][i],['Global calls','Project calls','Tokens','Cost'][i])
+   const ratio=current==null?null:current/limit
+   level=Math.max(level,ratio==null?(state?.demo?0:1):ratio>=1?3:ratio>=.8?2:0)
+   const value=n=>id==='dailyEstimatedUSD'?'$'+Number(n.toPrecision(6)):fmt(n)
+   items.push(name+' '+(ratio==null?'—':value(current))+' / '+value(limit)+(ratio==null?'':' ('+(ratio*100).toFixed(1)+'%)'))
+ }
+ const gaps=info.usage?.gaps
+ if(gaps)level=Math.max(level,1)
+ const title=state?.demo?tr('演示预算','Demo limits'):tr('今日账本','Today’s ledger')
+ text('healthTitle',title+' · '+(level===3?tr('已达上限','Limit reached'):level===2?tr('接近上限','Near limit'):level===1?tr('数据不完整','Incomplete'):items.length?(state?.demo?tr('仅试算','Simulation only'):tr('低于 80%','Below 80%')):tr('未设置日限额','No daily limits')))
+ $('monitor').dataset.level=level
+ text('healthData',items.join('   ·   ')+(gaps?tr('  存在计量缺口','  Metering gaps detected'):''))
+ text('checked',tr('更新于 ','Updated ')+(info.checkedAt??=new Date().toLocaleTimeString('en-GB')))
+}
+async function refreshLedger(){
+ if(checking||!state)return
+ checking=true
+ try{
+   const info=await api('limits')
+   tracking(info)
+   if(!$('budgetPanel').hidden&&!dirty&&!$('limitConfirm').open&&!$('budgetPanel').contains(document.activeElement))renderLimits(info)
+ }catch(e){
+   latest=null
+   text('healthTitle',tr('账本状态不可用','Ledger status unavailable'))
+   text('healthData',e.message)
+   text('checked','')
+   $('monitor').dataset.level=1
+   $('interval').value='0'
+   clearInterval(pollTimer)
+ }finally{checking=false}
+}
+function schedule(){
+ clearInterval(pollTimer)
+ const delay=Number($('interval').value)
+ if(delay&&!document.hidden&&!snapshot){
+   refreshLedger()
+   pollTimer=setInterval(refreshLedger,delay*1000)
+ }
+}
+$('interval').onchange=schedule
+document.addEventListener('visibilitychange',schedule)
+$('interval').hidden=!!snapshot
+$('refreshLedger').hidden=!!snapshot
+$('refreshLedger').onclick=refreshLedger
+function priceRows(source){
+ const obj=JSON.parse(source.replace(/^\uFEFF/,''))
+ const prices=Array.isArray(obj?.prices)?obj:obj?.prices??obj
+ if(!prices||Array.isArray(prices)||typeof prices!=='object')throw Error(tr('需要模型价格对象。','Expected a price map.'))
+ const rows=Object.entries(prices)
+ if(!rows.length||rows.length>200)throw Error(tr('每次可导入 1 至 200 个模型。','Import between 1 and 200 models.'))
+ for(const [name,rates] of rows){
+  if(!name.trim()||name.trim()!==name||name.length>256||!Array.isArray(rates)||rates.length!==4||!rates.every(n=>Number.isFinite(n)&&n>=0))
+    throw Error(tr('每个模型需提供四个非负单价，请检查 ','Expected four nonnegative rates for ')+name)
+ }
+ return rows
+}
+$('importRates').onclick=()=>$('priceFile').click()
+$('priceFile').onchange=async e=>{
+ const file=e.target.files[0]
+ if(!file||!saved)return
+ e.target.value=''
+ try{
+  if(file.size>65536)throw Error(tr('文件不能超过 64 KiB。','File exceeds 64 KiB.'))
+  const incoming=priceRows(await file.text())
+  const current=collect().prices
+  const existing=new Map(current)
+  if(existing.size!==current.length)throw Error(tr('模型 ID 重复。','Duplicate model ID.'))
+  const size=existing.size
+  for(const [name,values] of incoming)existing.set(name,values)
+  if(new TextEncoder().encode(JSON.stringify([...existing])).length>64000)throw Error(tr('合并后的价格表过大。','Merged price list is too large.'))
+  $('rates').replaceChildren()
+  for(const [name,rates] of existing)addRate(name,rates)
+  dirty=true
+  const added=existing.size-size
+  text('limitMsg',tr('仅导入草稿，新增 '+added+' 项，匹配已有 '+(incoming.length-added)+' 项。请预览后确认。','Draft only. '+added+' added, '+(incoming.length-added)+' matched. Preview to confirm.'))
+ }catch(err){text('limitMsg',err instanceof SyntaxError?tr('JSON 格式错误。','Invalid JSON.'):err.message)}
+}
+$('exportRates').onclick=()=>{
+ try{
+   const prices=Object.fromEntries(collect().prices)
+   if(!Object.keys(prices).length)throw Error(tr('请先添加模型。','Add a model first.'))
+   if(Object.keys(prices).length!==$('rates').children.length)throw Error(tr('模型 ID 重复。','Duplicate model ID.'))
+   const a=document.createElement('a')
+   a.href=URL.createObjectURL(new Blob([JSON.stringify({prices},null,2)],{type:'application/json'}))
+   a.download='tokenbrake-prices.json'
+   a.click()
+   setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ }catch(e){text('limitMsg',e.message)}
+}
+
+const originalNodes=[]
+const walker=document.createTreeWalker(document,NodeFilter.SHOW_TEXT)
+for(let node=walker.nextNode();node;node=walker.nextNode()){
+ const key=node.data.trim()
+ if(Object.hasOwn(translations,key)&&node.parentElement.tagName!=='SCRIPT')
+   originalNodes.push([node,node.data,node.data.replace(key,translations[key])])
+}
+const attributes={'功能':'Navigation','账本刷新频率':'Ledger refresh','扫描范围':'Scan window','趋势指标':'Trend metric','模拟每会话上限':'Simulated session cap'}
+const accessible=Array.from(document.querySelectorAll('[aria-label]'),el=>[el,el.getAttribute('aria-label')])
+function language(){
+ english=!english
+ document.documentElement.lang=english?'en':'zh-CN'
+ for(const [node,zh,en] of originalNodes)if(node.isConnected)node.data=tr(zh,en)
+ for(const [el,key] of accessible)el.setAttribute('aria-label',tr(key,attributes[key]||key))
+ text('lang',tr('English','中文'))
+ if(snapshot){
+  text('saveLimits',tr('预览试算','Preview simulation'))
+  text('applyLimits',tr('确认试算','Apply simulation'))
+  text('readLimits',tr('放弃编辑','Discard edits'))
+ }
+ if(state){
+  const cap=$('cap').value
+  update(state)
+  $('cap').value=cap
+  if(data)drawOverview()
+  table()
+ }
+ if(saved){
+   if(!dirty)renderLimits(saved)
+   else{
+    const inputs=liveRules.map(id=>$(id))
+    const rows=Array.from($('rates').children)
+    renderLimits(saved)
+    for(const input of inputs){
+      const localized=$(input.id)
+      input.placeholder=localized.placeholder
+      localized.replaceWith(input)
+    }
+    $('rates').replaceChildren(...rows)
+    $('emptyRates').hidden=rows.length>0
+    for(const row of rows){
+      row.querySelectorAll('label').forEach((node,i)=>node.firstChild.data=rateLabels()[i])
+      row.querySelector('input').placeholder=tr('如 demo-model','e.g. demo-model')
+      row.querySelector('button').textContent=tr('移除','Remove')
+    }
+    dirty=true
+    text('limitMsg',tr('尚未保存','Unsaved changes'))
+   }
+ }
+ if(latest)tracking(latest)
+}
+$('lang').onclick=language
+
+api('state').then(info=>{update(info);refreshLedger();return scan()}).catch(failure)
 </script></html>

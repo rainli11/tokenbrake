@@ -25,6 +25,7 @@ test('loopback UI only accepts local authenticated requests and single-use previ
   assert.equal(server.address().address, '127.0.0.1')
   const page = await (await fetch(origin)).text()
   assert.ok(!page.includes(hash.slice(1)))
+  new (require('node:vm').Script)(page.split('<script>')[1].split('</script>')[0])
   assert.equal((await post('state', {}, { Origin: 'https://example.org' })).status, 403)
   assert.equal((await post('apply', {}, { Authorization: '' })).status, 403)
   const audit = await (await post('audit', { days: 30 })).json()
@@ -77,4 +78,47 @@ test('budget API previews, applies and restores the demo estimate', async (t) =>
   const undo = await request('limits/preview', { revision: applied.revision, undo: true })
   await request('limits/apply', { id: undo.id })
   assert.equal(await cost(), before)
+})
+
+test('console accepts price files and rejects invalid prices before import', () => {
+  const page = require('../src/ui.cjs').template()
+  const body = page.slice(
+    page.indexOf('function priceRows('),
+    page.indexOf("$('importRates').onclick"),
+  )
+  const parse = require('node:vm').runInNewContext(body + ';priceRows', { tr: (_, en) => en })
+  assert.equal(parse('{"prices":{"demo":[1,2,3,4]}}')[0][0], 'demo')
+  assert.equal(parse('{"model":[0,0,0,0]}')[0][1][2], 0)
+  for (const value of [
+    {},
+    { m: [-1, 0, 0, 0] },
+    { m: [1, 2] },
+    { m: [1, 2, 3, null] },
+    Object.fromEntries(Array.from({ length: 201 }, (_, i) => [i, [1, 1, 1, 1]])),
+  ])
+    assert.throws(() => parse(JSON.stringify(value)))
+})
+test('budget summary distinguishes missing, approaching and reached limits', () => {
+  const page = require('../src/ui.cjs').template()
+  const body = page.slice(
+    page.indexOf('const liveRules='),
+    page.indexOf('async function refreshLedger'),
+  )
+  const el = { dataset: {} }
+  const track = require('node:vm').runInNewContext(body + ';tracking', {
+    state: { demo: false },
+    tr: (_, en) => en,
+    text() {},
+    fmt: String,
+    $: () => el,
+  })
+  for (const [value, expected] of [
+    [null, 1],
+    [7, 0],
+    [8, 2],
+    [10, 3],
+  ]) {
+    track({ values: { globalDailyCalls: 10 }, usage: { globalDailyCalls: value } })
+    assert.equal(el.dataset.level, expected)
+  }
 })

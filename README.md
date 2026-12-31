@@ -12,7 +12,13 @@ For a real project, run **node cli.cjs ui --project "/path/to/project"**. The co
 
 The project selects the hook target. The chart covers all default Claude Code logs unless you append **--logs "/path/to/file-or-folder"**. Use the budget tab to edit global and per-project daily calls, raw token and estimated USD limits, and exact model rates per million tokens. Empty thresholds disable individual rules. These settings affect every hooked project using the same BRAKE_HOME. Session grants remain CLI-only. Preview and confirm before changing settings. After applying, restart Claude Code and verify the hook. A configured handler alone does not prove live enforcement.
 
-### Daily budgets in the 0.8.1 candidate
+### Monitoring and price import
+
+Switch between Chinese and English using the header. Some diagnostics keep their original language. The ledger bar warns at 80% and 100%. Optional polling every 10, 30 or 60 seconds pauses in hidden tabs. This keeps the console alive while visible. Stop with Ctrl+C. Rescan separately to update transcript charts.
+
+Import JSON merges rates into your draft by exact model ID. Other models stay in place. Files are limited to 64 KiB and 200 models. Use [prices.example.json](prices.example.json) for the format. The illustrative array lists input, output, cache read and cache creation USD per million tokens. Preview and confirm to save. Export includes draft prices only.
+
+### Daily budgets in the 0.8.2 candidate
 
 Run **npm run demo** or use Demo-Windows.cmd for the sandbox. The budget tab shows ledger usage and flags thresholds at 80%. Demo counts are synthetic. Preview changes before confirming. The editor preserves other fields and stores one prior configuration in limits.previous.json. It never installs hooks automatically. Pause delegations before changing rates. A filesystem replacement and SQLite commit cannot be made crash-atomic together. If interrupted, check the configuration and ledger basis using doctor before resuming.
 
