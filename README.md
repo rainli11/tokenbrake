@@ -4,6 +4,14 @@
 
 [Download the Alpha](https://github.com/rainli11/tokenbrake/releases/tag/v0.7.3-alpha.1) · [中文快速上手](README.zh-CN.md) · [Give feedback](https://github.com/rainli11/tokenbrake/issues/new?template=feedback.md) · [MIT license](LICENSE)
 
+## Local management console (0.8 source build)
+
+Use Node 24 from the extracted 0.8 source folder. The linked 0.7.3 release predates this command. To try the Chinese interface with synthetic data and disposable settings, run **node cli.cjs ui --demo**.
+
+For a real project, run **node cli.cjs ui --project "/path/to/project"**. The console binds to IPv4 loopback, uses a random port and prints a private access link. Open the full link in your browser. Do not share it. If you reload, reopen the terminal link. Stop with Ctrl+C or let it expire after 30 idle minutes.
+
+The project selects the hook target. The chart covers all default Claude Code logs unless you append **--logs "/path/to/file-or-folder"**. The UI adjusts the Agent/Task session cap only. Daily thresholds, prices and grants remain separate. Preview and confirm before changing settings. After applying, restart Claude Code and verify the hook. A configured handler alone does not prove live enforcement.
+
 ## Try the demo
 
 With Node.js 24, run this in the extracted source directory. No npm install, Claude account or hook setup required.
@@ -27,7 +35,7 @@ Open the HTML file printed in your terminal. The **synthetic demo** shows 16 del
 
 Limit Agent and Task calls per session, project, day or burst. Optionally stop **future delegations** based on observed token volume or estimated API-equivalent cost. A new session resets the session cap. A single call can exhaust a budget. Workflow, direct API calls and running work are outside this guardrail. An agent with shell access can remove its own hook or alter its state.
 
-Experimental · No third-party runtime dependencies · No network calls in the product
+Experimental · No third-party runtime dependencies · No outbound service calls. The optional management console uses a loopback HTTP server.
 
 ## Start here
 

@@ -6,6 +6,7 @@ const { doctor } = require('./doctor.cjs')
 const history = require('./history.cjs')
 const maintenance = require('./maintenance.cjs')
 const help = `TokenBrake • Agent/Task limits and optional observed-usage cutoffs
+  ui (--demo | --project DIR [--logs PATH])
   scan [path | --desktop | --demo] [days] [--all] [--cap N] [--names] [--cache] [--follow-symlinks]
   replay <path> [cap] [--days N | --all]
   install [cap] | uninstall | restore (--original | --id FILE) | backups [--project DIR] [--dry-run]
@@ -29,6 +30,7 @@ module.exports = async function main(cmd, args) {
   const opt = {},
     pos = []
   const allowed = {
+    ui: ['--project', '--logs'],
     meter: ['--tokenbrake-v2'],
     scan: ['--share-safe', '--names', '--all', '--cache', '--follow-symlinks', '--days', '--cap'],
     replay: ['--days', '--all', '--cap', '--cache', '--follow-symlinks'],
@@ -50,12 +52,30 @@ module.exports = async function main(cmd, args) {
     }
     if (!allowed[cmd]?.includes(a)) throw Error('Unexpected option ' + a)
     opt[a] = true
-    if (['--transcript', '--days', '--cap', '--project', '--id'].includes(a)) {
+    if (['--logs', '--transcript', '--days', '--cap', '--project', '--id'].includes(a)) {
       if (!args[++i] || args[i].startsWith('--')) throw Error('Missing value for ' + a)
       opt[a] = args[i]
     }
   }
   if (cmd === 'scan' && pos.length === 1 && /^\d+$/.test(pos[0])) pos.unshift(undefined)
+  if (cmd === 'ui') {
+    const demo = pos.length === 1 && pos[0] === '--demo'
+    if (
+      (demo && (opt['--project'] || opt['--logs'])) ||
+      (!demo && (pos.length || !opt['--project']))
+    )
+      throw Error('Use ui --demo or ui --project DIR [--logs PATH]')
+    const { url } = await require('./ui.cjs').start({
+      demo,
+      project: opt['--project'],
+      logs: opt['--logs'],
+    })
+    return emit(
+      json
+        ? { url }
+        : 'TokenBrake · 请在本机浏览器打开以下私密链接，勿分享。按 Ctrl+C 退出。\n' + url,
+    )
+  }
   const [arg, value] = pos
   if (
     pos.length >

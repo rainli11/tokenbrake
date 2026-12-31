@@ -132,11 +132,13 @@ function summary(raw, file) {
   )
   return 'cap: ' + (caps.join(', ') || 'none') + ' | samplers: ' + (active.join(', ') || 'none')
 }
-function edit(action, limit, project, dry, selection) {
+function edit(action, limit, project, dry, selection, log = console.log, expected) {
   const file = locate(project),
     read = () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null)
   const raw = read(),
     folder = path.join(home, 'backups', sessionKey(file))
+  if (expected && (expected.file !== file || expected.raw !== raw))
+    throw Error('配置已改变，请重新预览。')
   const ids = fs.existsSync(folder)
     ? fs
         .readdirSync(folder)
@@ -145,7 +147,7 @@ function edit(action, limit, project, dry, selection) {
     : []
   const load = (id) => fs.readFileSync(path.join(folder, id), 'utf8')
   if (action === 'backups') {
-    for (const id of ids) console.log(id, summary(load(id), file), id === ids[0] ? 'earliest' : '')
+    for (const id of ids) log(id, summary(load(id), file), id === ids[0] ? 'earliest' : '')
     return
   }
   let output
@@ -161,21 +163,12 @@ function edit(action, limit, project, dry, selection) {
     output = handler
       ? plan(raw, file, 'install', handler.command.match(/ hook (\d+) /)[1])
       : plan(raw, file, 'uninstall')
-    console.log('Selected', id)
+    log('Selected', id)
   } else output = plan(raw, file, action, limit)
   if (action === 'install')
-    console.log(
-      'Node',
-      process.versions.node,
-      '| Runtime',
-      process.execPath,
-      '| CLI',
-      cli,
-      '| State',
-      home,
-    )
-  if (output === raw) return console.log('No changes:', file)
-  console.log(file, '\n- ' + summary(raw, file) + '\n+ ' + summary(output, file))
+    log('Node', process.versions.node, '| Runtime', process.execPath, '| CLI', cli, '| State', home)
+  if (output === raw) return log('No changes:', file)
+  log(file, '\n- ' + summary(raw, file) + '\n+ ' + summary(output, file))
   if (dry) return
   mkdir(path.dirname(file))
   mkdir(folder)
@@ -185,12 +178,12 @@ function edit(action, limit, project, dry, selection) {
     const stamp = Math.max(Date.now(), Number(ids.at(-1)?.split('-')[0] || 0) + 1)
     const backup = path.join(folder, stamp + '-' + require('node:crypto').randomUUID() + '.bak')
     fs.writeFileSync(backup, raw ?? '{}', { flag: 'wx', mode: 0o600 })
-    console.log('Backup:', backup)
+    log('Backup:', backup)
     if (locate(project) !== file || read() !== raw) throw Error('Settings changed. Retry.')
     fs.renameSync(tmp, file)
   } finally {
     fs.rmSync(tmp, { force: true })
   }
-  console.log('Restart Claude Code and check /hooks.')
+  log('Restart Claude Code and check /hooks.')
 }
 module.exports = { samples, handlers, config, locate, parse, owned, plan, edit, matcher }
