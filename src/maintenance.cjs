@@ -116,7 +116,7 @@ function gc(days, apply, sessionsOnly = false, opt = {}) {
       cleanup('events', 'time<?', cut)
       if (apply) db.prepare("DELETE FROM meta WHERE k IN (SELECT 'backlog:'||source FROM cursors WHERE updated<?)").run(cut)
       cleanup('cursors', 'updated<?', cut)
-      for (const table of ['totals', 'volume', 'usage', 'issues'])
+      for (const table of ['totals', 'volume', 'usage', 'usage_models', 'issues'])
         cleanup(table, 'day<?', Math.floor(cut / store.DAY) - 1)
     }
     return summary

@@ -76,6 +76,13 @@ async function start({ demo, project, logs }) {
     fs.mkdirSync(project, { recursive: true })
   }
   const manager = model(project, !!demo)
+  const limits = require('./limits-editor.cjs').editor(fs.realpathSync(project))
+  if (demo && !fs.existsSync(budget.file))
+    fs.writeFileSync(
+      budget.file,
+      JSON.stringify({ prices: { 'demo-model': [3, 15, 0.3, 3.75] } }),
+      { flag: 'wx', mode: 0o600 },
+    )
   const source = demo ? '--demo' : logs ? path.resolve(logs) : undefined
   const key = token()
   let origin,
@@ -108,14 +115,22 @@ async function start({ demo, project, logs }) {
         req.headers['content-type'] !== 'application/json'
       )
         return send(403, {})
-      let body = ''
+      const chunks = []
+      let size = 0
       for await (const chunk of req) {
-        body += chunk
-        if (body.length > 2048) return send(413, {})
+        chunks.push(chunk)
+        size += chunk.length
+        if (size > 65536) return send(413, { error: '请求超过 64 KiB。' })
       }
-      const data = JSON.parse(body)
+      const data = JSON.parse(Buffer.concat(chunks).toString('utf8'))
       renew()
       switch (req.url) {
+        case '/limits':
+          return send(200, limits.state())
+        case '/limits/preview':
+          return send(200, limits.preview(data))
+        case '/limits/apply':
+          return send(200, limits.apply(data.id))
         case '/state':
           return send(200, manager.state())
         case '/preview':
@@ -127,7 +142,13 @@ async function start({ demo, project, logs }) {
           if (![7, 14, 30, 90].includes(data.days)) throw Error('无效时间范围')
           scanning = true
           try {
-            return send(200, await audit(source, { days: data.days }))
+            return send(
+              200,
+              await audit(source, {
+                days: data.days,
+                demoPrices: demo ? budget.load().prices || {} : undefined,
+              }),
+            )
           } finally {
             scanning = false
           }

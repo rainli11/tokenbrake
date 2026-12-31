@@ -105,6 +105,9 @@ function open(fn, { migration = false, readOnly = false } = {}) {
         PRAGMA user_version=2;`)
       })
     if (version() !== 2) throw Error('Unsupported ledger schema')
+    db.exec(
+      'CREATE TABLE IF NOT EXISTS usage_models(day INTEGER,msg TEXT,model TEXT,PRIMARY KEY(day,msg))',
+    )
     if (!migration && db.prepare("SELECT 1 FROM meta WHERE k='migration' AND v='pending'").get())
       throw Error('Migration incomplete. Run migrate --apply.')
     return fn(db)

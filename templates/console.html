@@ -4,9 +4,17 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f6f9;color:#1b273c;font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}header{background:#152339;color:white}header div,main{max-width:1170px;margin:auto;padding:0 26px}header div,.flex{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header div{height:68px}header strong{font-size:21px;letter-spacing:-.6px}header span{color:#a7b7d0}header b{color:#85e1ce;font-weight:500}.logo{width:27px;height:23px;transform:skew(-18deg);border-inline:7px solid #56dbc0;background:linear-gradient(90deg,transparent 26%,#56dbc0 26% 74%,transparent 74%)}.push{margin-left:auto}main{padding-block:32px}h1,h2,p{margin:0}h1{font-size:26px}h2{font-size:17px}small,p,.muted{color:#60718a;font-size:13px}button,select,input{font:inherit;color:inherit;accent-color:#087f70}button,select,input[type=number]{border:1px solid #d3dae5;background:white;border-radius:8px;padding:8px 14px}button,select,summary{cursor:pointer}button:hover{border-color:#087f70}button:disabled{opacity:.5;cursor:default}.primary{background:#087869;color:white;border-color:#087869}.danger{color:#a53327}section,article,aside,dialog{background:white;border:1px solid #e0e5ed;border-radius:15px;padding:22px;box-shadow:0 3px 6px #24395404;min-width:0}.cards,.grid{display:grid;gap:16px;margin:19px 0}.cards{grid-template-columns:repeat(4,1fr)}.grid{grid-template-columns:minmax(0,1.8fr) minmax(300px,1fr)}article strong{display:block;font-size:30px;letter-spacing:-.7px;margin:6px 0}article:first-child{background:#e1f5ef;border-color:#caebe2;color:#086352}#chart{display:flex;gap:5px;align-items:end;height:168px;border-bottom:1px solid #c8d1e1;background:repeating-linear-gradient(to top,#e7ebf1 0 1px,transparent 1px 42px);margin:22px 0 8px}.bar{padding:0;background:#64c2b0;border-radius:5px 5px 0 0;flex:1;min-width:0;max-width:85px;border:none;min-height:4px}.bar:hover,.bar:focus,.chosen{background:#087869}.alert{background:#ee9b51}.legend{font-size:12px;color:#99520e}#point{padding-top:12px;color:#087869;font-weight:600}#path,dialog p{overflow-wrap:anywhere}#path{margin:8px 0 15px}input[type=range]{width:100%;margin:14px 0}input[type=number]{width:79px;text-align:center;font-weight:bold}#impact{padding:10px 0;color:#945018}#badge{background:#eef2f7;color:#37506a;font-size:12px;padding:4px 10px;border-radius:9px}.actions{margin:10px 0}.actions button{flex:1}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;margin:14px 0}td,th{padding:12px;border-bottom:1px solid #ecf0f4}th{font-weight:500;background:#f6f8fb;color:#556782}td:first-child,th:first-child{text-align:left}summary{color:#166d66;font:14px monospace}td p{margin-top:7px;white-space:normal;max-width:340px}#notice:not(:empty),#error:not(:empty){background:#fff2de;padding:12px;margin-top:12px;color:#814000;border-radius:9px;overflow-wrap:anywhere}dialog{max-width:min(480px,92vw)}dialog::backdrop{background:#13213580}dialog p{margin:12px 0}footer{padding:16px 0;color:#60718a;font-size:12px} [hidden]{display:none!important}
 @media(max-width:790px){.grid{grid-template-columns:1fr}.cards{grid-template-columns:1fr 1fr}.cards,.grid{gap:10px}article,section,aside{padding:15px}article strong{font-size:23px}header div,main{padding-inline:14px}header span{display:none}h1{font-size:21px}header strong{font-size:18px}}
+nav{display:flex;gap:4px;margin-bottom:22px;padding:4px;background:#e7edf2;width:fit-content;border-radius:11px}nav button{background:none;border:none;color:#586680}nav [aria-pressed=true]{background:white;font-weight:600;color:#09685e;box-shadow:0 1px 5px #14304014}
+#budgetPanel{padding:26px}#quotaFields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:22px 0 14px}
+#budgetPanel input{display:block;width:100%;text-align:left;border-radius:8px;padding:10px 12px;border:1px solid #cfd9e2;margin:6px 0;font:inherit;min-width:0}
+#budgetPanel label{font-size:13px;font-weight:600;min-width:0}#budgetPanel small{font-weight:400}
+.rate{display:grid;grid-template-columns:2fr repeat(4,1fr) auto;align-items:end;gap:12px;margin:16px 0}
+.rate button{margin-bottom:6px}.intro{margin-top:8px}hr{border:none;border-top:1px solid #e5e9ef;margin:24px 0}.budgetActions{margin-top:18px}
+#changes{max-height:45vh;overflow:auto;overflow-wrap:anywhere}#changes div,#limitMsg:not(:empty){padding:10px 14px;background:#eaf4f3;border-radius:8px;margin:10px 0}
+@media(max-width:790px){#quotaFields,.rate{grid-template-columns:1fr 1fr;gap:10px}.rate label:first-child{grid-column:1/-1}.rate{padding:10px 0;border-bottom:1px solid #ddd}#budgetPanel{padding:16px}}
 </style>
 <header><div><i class="logo"></i><strong>TokenBrake</strong><span> /　Claude Code 管理台</span><b class="push" id="mode">本机连接中</b></div></header>
-<main>
+<main><nav aria-label="功能"><button id="overviewTab" aria-pressed="true">用量概览</button><button id="budgetTab" aria-pressed="false">每日预算与价格</button></nav><div id="overview">
 <div class="flex"><h1>委派与用量</h1><select class="push" id="days" aria-label="扫描范围"><option value="7">近 7 天</option><option value="14">近 14 天</option><option value="30" selected>近 30 天</option><option value="90">近 90 天</option></select><button id="reload">重新扫描</button></div>
 <p id="scope"></p><div role="alert" id="error"></div><div role="status" id="notice"></div>
 <div class="cards">
@@ -28,6 +36,27 @@
 <section><div class="flex"><h2>会话明细</h2><label class="push"><input id="filter" type="checkbox"> 只看模拟超限</label></div>
 <div class="scroll"><table><thead><tr><th>会话 · 点击展开</th><th>委派</th><th>重复</th><th>Token 量</th><th>估算费用</th><th>模拟超限</th></tr></thead><tbody id="rows"></tbody></table></div>
 <div class="flex"><small id="count"></small><button id="prev" class="push">上一页</button><button id="next">下一页</button></div></section>
+</div><section id="budgetPanel" hidden>
+<div class="flex"><h2>每日预算</h2><span id="resetTime" class="muted"></span><button id="readLimits" class="push">重新读取</button></div>
+<p class="intro">这些规则作用于同一状态目录下的所有已安装项目。每项目上限分别计数。留空即关闭该规则。</p>
+<div id="quotaFields"></div>
+<p id="coverage"></p><p id="scenario" class="legend"></p>
+<hr>
+<div class="flex"><h2>模型价格</h2><button class="push" id="addRate">＋ 添加模型</button></div>
+<p class="intro">填写日志中的完整模型 ID。单价单位为每百万 Token 的美元数，四项都要填，免费项填 0。请按实际合同核对。</p>
+<div id="rates"></div>
+<p id="emptyRates">尚未配置价格。添加模型后可估算费用。</p>
+<hr>
+<p>Token 上限含缓存读写。费用上限仅约束后续委派，无法中止进行中的任务。严格模式下，模型缺价可能阻止新委派。</p>
+<div class="flex budgetActions"><button id="undoLimits">恢复上一版…</button><button class="push primary" id="saveLimits">预览并保存</button></div>
+<div id="limitMsg" role="status"></div>
+</section>
+<dialog id="limitConfirm">
+<h2 id="confirmTitle">确认预算变更</h2><p id="limitScope"></p>
+<div id="changes"></div>
+<p>当天已记录用量按新单价重新估算。更早的账本金额保留原值。保存不会重置已用次数，也不会安装 Hook。</p>
+<div class="flex"><button id="cancelLimits">取消</button><button class="primary push" id="applyLimits">确认保存</button></div>
+</dialog>
 <footer>此上限仅适用于后续 Agent / Task 调用。已运行的任务仍可产生费用，拥有 Shell 权限的代理可绕过本地限制。请在服务商侧设置财务限额。</footer>
 </main>
 <dialog id="confirm"><h2 id="title"></h2><p id="file"></p><div id="diff"></div><p id="detail"></p><div class="flex"><button id="cancel">取消</button><button class="primary push" id="apply">确认修改</button></div></dialog>
@@ -39,8 +68,44 @@ const fmt=v=>v.toLocaleString('zh-CN')
 const money=v=>'$'+v.toFixed(4)
 let secret=location.hash.slice(1),state,data,preview,page=0
 if(!snapshot&&secret)history.replaceState(null,'',location.pathname)
+// Offline sample only. All demo messages use demo-model and each session spans one UTC day.
+let offlineValues={globalDailyCalls:null,projectDailyCalls:null,dailyObservedTokens:null,dailyEstimatedUSD:null,prices:[['demo-model',[3,15,0.3,3.75]]]}
+let offlinePrior,offlinePreview
+function simulate(route,body){
+ if(route==='state')return {demo:true,project:'离线样例',limit:null}
+ if(route==='limits')return {values:offlineValues,canUndo:!!offlinePrior,timezone:'UTC',reset:'00:00'}
+ if(route==='limits/preview'){
+  const to=body.undo?offlinePrior:body.values
+  if(!to)throw Error('没有可恢复的设置。')
+  if(new Set(to.prices.map(r=>r[0])).size!==to.prices.length)throw Error('模型 ID 重复。')
+  if(to.dailyEstimatedUSD&&!to.prices.some(r=>r[0]==='demo-model'))throw Error('试算费用上限需要 demo-model 单价。')
+  if(JSON.stringify(to)===JSON.stringify(offlineValues))throw Error('配置没有变化。')
+  offlinePreview={from:offlineValues,to}
+  return offlinePreview
+ }
+ if(route==='limits/apply'){
+  offlinePrior=offlineValues
+  offlineValues=offlinePreview.to
+  offlinePreview=null
+  return simulate('limits')
+ }
+ if(route==='audit'){
+  const sample=JSON.parse(JSON.stringify(snapshot))
+  const rates=new Map(offlineValues.prices).get('demo-model')
+  for(const day of Object.values(sample.daily))day.estimatedUSD=0
+  for(const row of sample.rows){
+   row.unpriced=rates?0:row.messages
+   row.estimatedUSD=rates?['input','output','read','write'].reduce((v,k,i)=>v+row[k]*rates[i],0)/1e6:0
+   sample.daily[new Date(row.first).toISOString().slice(0,10)].estimatedUSD+=row.estimatedUSD
+  }
+  sample.unpriced=sample.rows.reduce((n,r)=>n+r.unpriced,0)
+  return sample
+ }
+ throw Error('离线样例不修改项目。')
+}
+
 async function api(route,body={}){
- if(snapshot)return route==='audit'?snapshot:{demo:true,project:'只读样例',limit:null}
+ if(snapshot)return simulate(route,body)
  if(!secret)throw Error('请重新打开终端显示的完整私密链接。')
  const r=await fetch('/'+route,{method:'POST',headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},body:JSON.stringify(body)})
  const obj=await r.json()
@@ -134,7 +199,7 @@ async function scan(){
   text('calls',fmt(sum('calls')));text('repeat',fmt(sum('delegationRepeats')))
   text('sessions',data.rows.length+' 个会话 · Agent / Task')
   text('tokens',fmt(sum('total')));text('usd',priced?money(sum('estimatedUSD')):'未知')
-  text('price',data.demo?'演示价格，非实际账单':priced?'按模型单价估算':'缺少价格或用量数据')
+  text('price',data.demo&&priced?'演示价格，非实际账单':priced?'按模型单价估算':'缺少价格或用量数据')
   $('metric').options[1].disabled=!priced
   if(!priced)$('metric').value='tokens'
   text('notice',[data.failed||data.skipped?'部分数据未计入，失败文件 '+data.failed+'，跳过记录 '+data.skipped+'。':'',data.historyUnavailable&&!data.demo?'无法核对 Hook 历史。':''].join(' ').trim())
@@ -171,5 +236,163 @@ $('next').onclick=()=>{page++;table()}
 $('metric').onchange=()=>{if(data)chart()}
 $('reload').onclick=$('days').onchange=scan
 $('install').disabled=true;$('remove').hidden=true
+const rules={
+ globalDailyCalls:'全局委派次数',
+ projectDailyCalls:'每项目委派次数',
+ dailyObservedTokens:'原始 Token 量',
+ dailyEstimatedUSD:'估算费用（USD）'
+}
+let saved,planned,dirty=false
+const rateLabels=['模型 ID','输入','输出','缓存读','缓存写']
+function inputField(parent,label,value,numeric=true){
+ const box=document.createElement('label')
+ box.textContent=label
+ const input=document.createElement('input')
+ input.type=numeric?'number':'text'
+ input.value=value??''
+ if(numeric){input.min=0;input.step='any'}
+ input.oninput=()=>{dirty=true;text('limitMsg','尚未保存')}
+ box.append(input);parent.append(box)
+ return input
+}
+function addRate(name='',rates=[]){
+ const row=document.createElement('div')
+ row.className='rate'
+ inputField(row,rateLabels[0],name,false).placeholder='如 demo-model'
+ for(let i=0;i<4;i++)inputField(row,rateLabels[i+1],rates[i])
+ const del=document.createElement('button')
+ del.textContent='移除';del.className='danger'
+ del.onclick=()=>{
+  row.remove();dirty=true;text('limitMsg','尚未保存')
+  $('emptyRates').hidden=!!$('rates').children.length
+ }
+ row.append(del);$('rates').append(row);$('emptyRates').hidden=true
+}
+function renderLimits(info){
+ saved=info;dirty=false
+ text('resetTime',info.timezone+' · 每天 '+info.reset+' 重置')
+ text('scenario','')
+ if(state?.demo&&data){
+   const values=info.values,perDay=new Map()
+   for(const row of data.rows){
+    const key=new Date(row.first).toISOString().slice(0,10)
+    perDay.set(key,(perDay.get(key)||0)+row.calls)
+   }
+   const dates=Object.entries(data.daily).filter(([d,v])=>
+    (values.globalDailyCalls&&perDay.get(d)>=values.globalDailyCalls)||
+    (values.projectDailyCalls&&perDay.get(d)>=values.projectDailyCalls)||
+    (values.dailyObservedTokens&&v.tokens>=values.dailyObservedTokens)||
+    (values.dailyEstimatedUSD&&!data.unpriced&&v.estimatedUSD>=values.dailyEstimatedUSD))
+   text('scenario','样例中有 '+dates.length+' 天触及已设阈值。仅比较每日合计，不代表实际拦截次数。')
+ }
+ $('quotaFields').replaceChildren()
+ $('rates').replaceChildren()
+ for(const [id,label] of Object.entries(rules)){
+  const input=inputField($('quotaFields'),label,info.values[id])
+  input.id=id;input.placeholder='未启用'
+  if(id!=='dailyEstimatedUSD'){input.step='1';input.min='1'}
+  const current=info.usage?.[id]
+  const hint=document.createElement('small')
+  hint.textContent=current==null?(state?.demo?'仅供演示':'当天用量未知'):'今日已用 '+(id==='dailyEstimatedUSD'?money(current):fmt(current))
+  if(current!=null&&info.values[id]){
+    const fraction=current/info.values[id]
+    hint.textContent+=' · '+(fraction*100).toFixed(1)+'%'
+    const progress=document.createElement('progress')
+    progress.max=info.values[id];progress.value=current;progress.setAttribute('aria-label',label)
+    progress.style.cssText='display:block;width:100%;margin:6px 0;accent-color:'+(fraction>=.8?'#bf641b':'#087869')
+    input.parentNode.append(progress)
+    if(fraction>=.8){hint.style.color='#994813';hint.textContent+=fraction>=1?' · 已达上限':' · 接近上限'}
+  }
+  input.parentNode.append(hint)
+ }
+ text('coverage',snapshot?'离线样例按合成日期试算，实际项目不会被修改。':info.usage?.gaps?'账本存在计量缺口，金额可能不完整。运行 doctor --metering 查看详情。':'当天用量来自 Hook 账本，与扫描窗口统计分开。')
+ $('emptyRates').hidden=false
+ for(const [name,rates] of info.values.prices)addRate(name,rates)
+ $('undoLimits').disabled=!info.canUndo
+ $('saveLimits').disabled=false
+ $('addRate').disabled=false
+ text('limitMsg','')
+}
+async function readLimits(){
+ if(dirty&&!window.confirm('放弃未保存的编辑，重新读取配置？'))return
+ try{renderLimits(await api('limits'))}
+ catch(e){text('limitMsg',e.message)}
+}
+function collect(){
+ const values={}
+ for(const id of Object.keys(rules)){
+  const el=$(id)
+  if(!el.checkValidity()||el.value!==''&&el.valueAsNumber<=0)throw Error(rules[id]+' 必须为正数，次数和 Token 量须为整数。')
+  values[id]=el.value===''?null:el.valueAsNumber
+ }
+ values.prices=Array.from($('rates').children,row=>{
+  const [model,...rates]=row.querySelectorAll('input')
+  if(!model.value.trim()||rates.some(el=>el.value===''||!el.checkValidity()))throw Error('请补齐模型 ID 和四项非负单价。')
+  return [model.value.trim(),rates.map(el=>el.valueAsNumber)]
+ })
+ return values
+}
+function showChanges({from,to}){
+ const box=$('changes')
+ box.replaceChildren()
+ function line(k,a,b){
+  if(JSON.stringify(a)===JSON.stringify(b))return
+  const item=document.createElement('div')
+  const title=document.createElement('b')
+  title.textContent=k
+  const format=v=>Array.isArray(v)?v.join(' / '):v??'关闭'
+  item.append(title,document.createElement('br'),format(a)+' → '+format(b))
+  box.append(item)
+ }
+ for(const [key,label] of Object.entries(rules))line(label,from[key],to[key])
+ const old=new Map(from.prices),next=new Map(to.prices)
+ for(const model of new Set([...old.keys(),...next.keys()]))line(model,old.get(model),next.get(model))
+}
+async function previewLimits(undo){
+ if(!saved)return
+ try{
+  const payload={revision:saved.revision,undo}
+  if(!undo)payload.values=collect()
+  planned=await api('limits/preview',payload)
+  showChanges(planned)
+  text('confirmTitle',undo?'恢复上一版预算':'确认预算变更')
+  text('limitScope',snapshot?'只在当前页面试算，刷新即恢复，不写入文件。':state.demo?'只影响临时演示项目。':'将更改共享 limits.json，影响使用该目录的所有项目。仅保留上一版备份。')
+  $('limitConfirm').showModal()
+ }catch(e){text('limitMsg',e.message)}
+}
+$('budgetTab').onclick=()=>{
+ $('overview').hidden=true;$('budgetPanel').hidden=false
+ $('overviewTab').setAttribute('aria-pressed','false')
+ $('budgetTab').setAttribute('aria-pressed','true')
+ if(!dirty)readLimits()
+}
+$('overviewTab').onclick=()=>{
+ $('overview').hidden=false;$('budgetPanel').hidden=true
+ $('overviewTab').setAttribute('aria-pressed','true')
+ $('budgetTab').setAttribute('aria-pressed','false')
+}
+$('readLimits').onclick=readLimits
+$('addRate').onclick=()=>{addRate();dirty=true;text('limitMsg','尚未保存')}
+$('saveLimits').onclick=()=>previewLimits(false)
+$('undoLimits').onclick=()=>previewLimits(true)
+$('cancelLimits').onclick=()=>$('limitConfirm').close()
+$('applyLimits').onclick=async()=>{
+ $('applyLimits').disabled=true
+ try{
+  const result=await api('limits/apply',{id:planned.id})
+  await scan()
+  renderLimits(result)
+  text('limitMsg',snapshot?'已更新离线试算，返回用量概览查看。刷新页面可重置。':state.demo?'已保存临时规则。返回用量概览查看重新估算的金额。':'已保存。已安装的 Hook 将在下一次调用时读取新规则。')
+ }catch(e){text('limitMsg',e.message)}
+ finally{$('limitConfirm').close();$('applyLimits').disabled=false}
+}
+for(const id of ['undoLimits','saveLimits','addRate'])$(id).disabled=true
+if(snapshot){
+ text('saveLimits','预览试算')
+ text('applyLimits','确认试算')
+ text('readLimits','放弃编辑')
+ text('mode','● 离线试算')
+}
+
 api('state').then(info=>{update(info);return scan()}).catch(failure)
 </script></html>

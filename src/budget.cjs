@@ -240,6 +240,7 @@ function apply(db, s, now, limits) {
     throw Object.assign(Error('Cursor advanced'), { code: 'ADVANCED' })
   const get = db.prepare('SELECT * FROM usage WHERE day=? AND msg=?')
   const put = db.prepare('INSERT OR REPLACE INTO usage VALUES(?,?,?,?,?,?,?)')
+  const saveModel = db.prepare('INSERT OR REPLACE INTO usage_models VALUES(?,?,?)')
   const inc = db.prepare(
     'INSERT INTO volume VALUES(?,?,?) ON CONFLICT(day) DO UPDATE SET tokens=tokens+excluded.tokens,usd=usd+excluded.usd',
   )
@@ -249,6 +250,7 @@ function apply(db, s, now, limits) {
     const usd = price(nums, limits.prices?.[model]) ?? old?.usd ?? 0
     const delta = nums.reduce((sum, v, i) => sum + v - (old?.['abcd'[i]] || 0), 0)
     put.run(date, id, ...nums, usd)
+    if (typeof model === 'string' && model) saveModel.run(date, id, key(model))
     inc.run(date, delta, usd - (old?.usd || 0))
   }
   if (s.reset) db.prepare('DELETE FROM issues WHERE source=?').run(s.source)

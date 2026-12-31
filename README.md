@@ -10,7 +10,13 @@ Use Node 24 from the extracted 0.8 source folder. The linked 0.7.3 release preda
 
 For a real project, run **node cli.cjs ui --project "/path/to/project"**. The console binds to IPv4 loopback, uses a random port and prints a private access link. Open the full link in your browser. Do not share it. If you reload, reopen the terminal link. Stop with Ctrl+C or let it expire after 30 idle minutes.
 
-The project selects the hook target. The chart covers all default Claude Code logs unless you append **--logs "/path/to/file-or-folder"**. The UI adjusts the Agent/Task session cap only. Daily thresholds, prices and grants remain separate. Preview and confirm before changing settings. After applying, restart Claude Code and verify the hook. A configured handler alone does not prove live enforcement.
+The project selects the hook target. The chart covers all default Claude Code logs unless you append **--logs "/path/to/file-or-folder"**. Use the budget tab to edit global and per-project daily calls, raw token and estimated USD limits, and exact model rates per million tokens. Empty thresholds disable individual rules. These settings affect every hooked project using the same BRAKE_HOME. Session grants remain CLI-only. Preview and confirm before changing settings. After applying, restart Claude Code and verify the hook. A configured handler alone does not prove live enforcement.
+
+### Daily budgets in the 0.8.1 candidate
+
+Run **npm run demo** or use Demo-Windows.cmd for the sandbox. The budget tab shows ledger usage and flags thresholds at 80%. Demo counts are synthetic. Preview changes before confirming. The editor preserves other fields and stores one prior configuration in limits.previous.json. It never installs hooks automatically. Pause delegations before changing rates. A filesystem replacement and SQLite commit cannot be made crash-atomic together. If interrupted, check the configuration and ledger basis using doctor before resuming.
+
+The ledger now stores hashed model IDs for repricing. Saving rates in the UI revalues today's recorded messages. Previous days retain their original ledger amounts. Historical scans estimate the full window at current rates. If older messages lack model metadata, run **bootstrap FILE --rescan** for affected transcripts before enabling a USD cap, or wait for a new budget day. Missing exact prices can block new calls under strict mode.
 
 ## Try the demo
 

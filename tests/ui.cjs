@@ -45,3 +45,36 @@ test('loopback UI only accepts local authenticated requests and single-use previ
   assert.equal((await (await post('apply', { id: c.id })).json()).limit, null)
   assert.deepEqual(JSON.parse(fs.readFileSync(file)), { other: 1 })
 })
+
+test('budget API previews, applies and restores the demo estimate', async (t) => {
+  const { server, url } = await start({ demo: true })
+  t.after(() => server.close())
+  const { origin, hash } = new URL(url)
+  async function request(route, payload = {}) {
+    const r = await fetch(origin + '/' + route, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: origin,
+        Authorization: 'Bearer ' + hash.slice(1),
+      },
+      body: JSON.stringify(payload),
+    })
+    const result = await r.json()
+    assert.equal(r.status, 200, result.error)
+    return result
+  }
+  const cost = async () =>
+    (await request('audit', { days: 30 })).rows.reduce((n, r) => n + r.estimatedUSD, 0)
+  const before = await cost()
+  const current = await request('limits')
+  current.values.prices[0][1][0] = 20
+  current.values.dailyEstimatedUSD = 2
+  const p = await request('limits/preview', current)
+  assert.equal(await cost(), before)
+  const applied = await request('limits/apply', { id: p.id })
+  assert.ok((await cost()) > before)
+  const undo = await request('limits/preview', { revision: applied.revision, undo: true })
+  await request('limits/apply', { id: undo.id })
+  assert.equal(await cost(), before)
+})

@@ -194,7 +194,9 @@ async function audit(source, options = {}) {
     }
     stats.historyUnavailable = stats.historyStatus !== 'available'
     const daily = {}
-    const prices = demo ? { 'demo-model': [3, 15, 0.3, 3.75] } : limits.prices || {}
+    const prices = demo
+      ? (options.demoPrices ?? { 'demo-model': [3, 15, 0.3, 3.75] })
+      : limits.prices || {}
     const rates = new Map(Object.entries(prices).map(([model, values]) => [key(model), values]))
     await aggregate(events, patterns, groups, decisions, rates, daily)
     const rows = Array.from(groups.values(), (g) => ({
