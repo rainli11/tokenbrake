@@ -93,7 +93,46 @@ function reprice(db, limits, day) {
   if (complete) db.prepare("DELETE FROM issues WHERE day=? AND kind='model missing price'").run(day)
   db.prepare('UPDATE volume SET usd=? WHERE day=?').run(total, day)
 }
-function editor(project) {
+function meteringReadiness(roots, limits) {
+  const discovery = require('./discovery.cjs')
+  const stats = { failed: 0, links: 0 }
+  const result = { checked: 0, pending: 0, pendingBytes: 0, gaps: 0, truncated: false }
+  const visited = new Set()
+  const inspect = (db) => {
+    const cursor = db?.prepare('SELECT offset,stamp FROM cursors WHERE source=?')
+    const day = budget.clock(limits)(Date.now())
+    result.gaps = db?.prepare("SELECT count(*) AS n FROM issues WHERE day=? AND (kind!='model missing price' OR ?=1)")
+      .get(day, Number(Boolean(limits.dailyEstimatedUSD))).n || 0
+    for (const root of roots) {
+      if (!fs.existsSync(root)) continue
+      for (const file of discovery.files(root, stats, false, visited)) {
+        if (result.checked >= 100) {
+          result.truncated = true
+          return
+        }
+        result.checked++
+        try {
+          const st = fs.statSync(file)
+          const previous = cursor?.get(budget.sourceKey(file))
+          const stamp = [st.dev, st.ino, st.birthtimeMs].join(':')
+          const offset = previous?.stamp === stamp && previous.offset <= st.size ? previous.offset : 0
+          const pending = st.size - offset
+          if (pending) {
+            result.pending++
+            result.pendingBytes += pending
+          }
+        } catch {
+          stats.failed++
+        }
+      }
+    }
+  }
+  if (fs.existsSync(store.file)) store.open(inspect, { readOnly: true })
+  else inspect()
+  return { ...result, failed: stats.failed, links: stats.links }
+}
+
+function editor(project, meteringRoots) {
   let pending
   function state() {
     const { limits, revision } = read(budget.file)
@@ -141,9 +180,13 @@ function editor(project) {
     if (JSON.stringify(editable(before.limits)) === JSON.stringify(editable(next)))
       throw Error('配置没有变化。')
     store.preflight()
+    const enablesMetering =
+      (!before.limits.dailyObservedTokens && next.dailyObservedTokens) ||
+      (!before.limits.dailyEstimatedUSD && next.dailyEstimatedUSD)
+    const metering = enablesMetering && meteringRoots ? meteringReadiness(meteringRoots(), next) : null
     const id = randomUUID()
     pending = { id, before, next, until: Date.now() + 120000 }
-    return { id, from: editable(before.limits), to: editable(next) }
+    return { id, from: editable(before.limits), to: editable(next), metering }
   }
   function apply(id) {
     const p = pending

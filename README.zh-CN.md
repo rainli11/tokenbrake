@@ -121,3 +121,9 @@ node cli.cjs uninstall --project "D:/Projects/MyApp"
 在已安装的项目中运行 `node cli.cjs doctor --probe --json`，用临时账本测试当前 CLI 的一次放行和一次拒绝。要检查真实记录，使用 `node cli.cjs doctor --transcript "日志路径.jsonl" --json` 对比最近 24 小时的委派与账本。缺失记录和疑似工具改名需要人工确认。探测成功也无法证明客户端执行了每次拒绝。
 
 此版本停用自动清理。清理前先运行 `node cli.cjs gc 90 --dry-run`。BRAKE_HOME 必须是绝对路径。审计会跳过超过 8 MiB 的单行并报告数量。缓存读取和写入都计入原始吞吐量，估算金额需配置模型价格。
+
+### 启用用量预算前
+
+预算预览会对所选日志来源中最多 100 份转写核对文件大小与账本游标，估算待补账量。预览不修改账本或规则，也无法保证覆盖新文件和客户端格式变化。
+
+如有积压，可对已知的转写执行 **node cli.cjs bootstrap "转写路径.jsonl" --json**，再重新预览。末尾还在写的半行可等客户端写完再补账。若完整记录已损坏，先用 **doctor --metering** 查看缺口，在可修复时修复对应来源，再用 **bootstrap <file.jsonl> --rescan**。补账结果按当前已保存的规则报告当日问题，不能预先验证拟议价格或其他日志。

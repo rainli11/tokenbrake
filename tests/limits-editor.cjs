@@ -79,3 +79,34 @@ test('missing model metadata blocks enabling USD, token rule still works', () =>
   assert.throws(() => save({ dailyEstimatedUSD: 3 }), /缺少/)
   assert.equal(record(event(5), 9), 'dailyObservedTokens')
 })
+test('metering preview estimates cold backlog without writing and recognizes bootstrapped files', () => {
+  const store = require('../src/db.cjs')
+  const previous = fs.readFileSync(budget.file)
+  const fixture = path.join(home, 'pending.jsonl')
+  fs.writeFileSync(fixture, '{"type":"user"}\n')
+  try {
+    const inactive = JSON.parse(previous)
+    delete inactive.dailyObservedTokens
+    delete inactive.dailyEstimatedUSD
+    const raw = JSON.stringify(inactive)
+    fs.writeFileSync(budget.file, raw)
+    const checked = editor(home, () => [fixture])
+    const preview = () => {
+      const { revision, values } = checked.state()
+      return checked.preview({ revision, values: { ...values, dailyObservedTokens: 100 } })
+    }
+    const cold = preview().metering
+    assert.equal(cold.checked, 1)
+    assert.equal(cold.pending, 1)
+    assert.equal(cold.pendingBytes, fs.statSync(fixture).size)
+    assert.equal(fs.readFileSync(budget.file, 'utf8'), raw)
+    assert.equal(store.open(db => db.prepare('SELECT offset FROM cursors WHERE source=?')
+      .get(budget.sourceKey(fixture)), { readOnly: true }), undefined)
+    store.open(db => budget.sync(db, fixture, budget.load(), Date.now(), { full: true }))
+    assert.equal(preview().metering.pendingBytes, 0)
+    fs.appendFileSync(fixture, '{"type":')
+    assert.equal(preview().metering.pending, 1)
+  } finally {
+    fs.writeFileSync(budget.file, previous)
+  }
+})

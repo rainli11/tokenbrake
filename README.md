@@ -196,3 +196,9 @@ Reports show raw component counts and the priced portion. A forecast extrapolate
 Run npm run lint for syntax and local module cycle checks, npm run coverage on Node 24 for V8 coverage, npm test and python test.py (or py test.py), npm run perf for 1,000,000 requests under a 128 MiB V8 old-space cap, and npm run hot for cold/warm transcript processing with 100,000 decisions. The latter excludes Node startup. See .github/workflows/test.yml for the platform matrix.
 
 OpenAI Codex generated the implementation, tests and documentation. Independent review is welcome. Use synthetic examples in issues and keep real configuration and transcripts private.
+
+### Before enabling a usage budget
+
+The console preview checks cursor positions and file sizes for up to 100 transcripts in the selected log source. Its pending byte count is an estimate. New files, partial writes, and undetected format changes may still affect enforcement. The preview makes no ledger or policy changes.
+
+For a known transcript with pending data, run **node cli.cjs bootstrap "/path/to/session.jsonl" --json** and preview again. A partial tail should be retried after the client finishes writing. For a damaged complete record, inspect **doctor --metering**, correct the affected source if possible, and use **bootstrap <file.jsonl> --rescan**. The bootstrap result reports known issues for the current day under the saved rules. It cannot certify proposed prices or other transcripts.

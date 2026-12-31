@@ -76,7 +76,7 @@ async function start({ demo, project, logs, desktop = false }) {
     fs.mkdirSync(project, { recursive: true })
   }
   const manager = model(project, !!demo)
-  const limits = require('./limits-editor.cjs').editor(fs.realpathSync(project))
+
   if (demo && !fs.existsSync(budget.file))
     fs.writeFileSync(
       budget.file,
@@ -90,6 +90,10 @@ async function start({ demo, project, logs, desktop = false }) {
     (desktop || (!fs.existsSync(discovery.projects) && discovery.desktop().length > 0))
   const source = demo ? '--demo' : logs ? path.resolve(logs) : useDesktop ? '--desktop' : undefined
   const sourceLabel = demo ? 'Demo' : logs ? 'JSONL' : useDesktop ? 'Claude Desktop' : 'Claude Code'
+  const limits = require('./limits-editor.cjs').editor(
+    fs.realpathSync(project),
+    demo ? null : () => logs ? [source] : useDesktop ? discovery.desktop() : [discovery.projects],
+  )
   const key = token()
   let origin,
     scanning = false,

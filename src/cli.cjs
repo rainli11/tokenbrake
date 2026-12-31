@@ -248,12 +248,17 @@ module.exports = async function main(cmd, args) {
     if (cmd === 'bootstrap') {
       if (!arg) throw Error('Specify a transcript.jsonl file')
       return emit(
-        store.open((db) =>
-          budget.sync(db, path.resolve(arg), limits, Date.now(), {
+        store.open((db) => {
+          const now = Date.now()
+          const result = budget.sync(db, path.resolve(arg), limits, now, {
             full: true,
             reset: !!opt['--rescan'],
-          }),
-        ),
+          })
+          const issues = db.prepare('SELECT kind,position AS byteOffset,n FROM issues WHERE source=? AND day=? ORDER BY position')
+            .all(result.source, budget.clock(limits)(now))
+          const gaps = issues.filter((issue) => issue.kind !== 'model missing price' || limits.dailyEstimatedUSD)
+          return { ...result, issues, ready: !result.more && !result.partial && !gaps.length }
+        }),
       )
     }
     const raw = fs.readFileSync(0, 'utf8')
