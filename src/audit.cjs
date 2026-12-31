@@ -90,10 +90,11 @@ async function aggregate(events, patterns, groups, decisions, rates, daily, prog
 }
 async function audit(source, options = {}) {
   const { days = 30, limit = 2, follow = false, names = false, cache = false } = options
+  if (options.overview) require('./records.cjs').useTemporaryKey()
   const demo = source === '--demo',
     all = demo || options.all
   const budget = require('./budget.cjs')
-  const limits = demo ? {} : budget.readOnly(),
+  const limits = demo ? {} : budget.readOnly(!options.overview),
     day = budget.clock(limits)
   const roots = demo
     ? [path.join(__dirname, '../example.jsonl')]

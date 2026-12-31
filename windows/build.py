@@ -30,6 +30,9 @@ for folder, pattern in [("src","*.cjs"),("templates","*.html")]:
 for name in ["package.json","cli.cjs","sample.jsonl","example.jsonl","prices.example.json",
              "limits.example.json","LICENSE","README.md","README.zh-CN.md","CHANGELOG.md","dashboard.png"]:
     shutil.copyfile(root/name,app/name)
+(app/"assets").mkdir()
+for name in ["demo.gif","overview.png","details.png"]:
+    shutil.copyfile(root/"assets"/name,app/"assets"/name)
 shutil.copyfile(runtime/"node.exe",app/"node.exe")
 shutil.copyfile(runtime/"LICENSE",app/"LICENSE-node.txt")
 shutil.copyfile(root/"windows/Start.txt",out/"Start.txt")

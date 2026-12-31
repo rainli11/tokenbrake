@@ -95,9 +95,9 @@ function clock({ timezone = 'UTC', dailyReset = '00:00' } = {}) {
 function price(values, rates) {
   return Array.isArray(rates) ? values.reduce((sum, n, i) => sum + n * rates[i], 0) / 1e6 : null
 }
-function readOnly() {
+function readOnly(resolvePending = true) {
   try {
-    return load()
+    return load(resolvePending)
   } catch (e) {
     console.error(e.message, 'Using UTC without prices or automatic cleanup.')
     return {}

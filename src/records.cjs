@@ -291,7 +291,11 @@ async function* records(file, { cache, names }, stats) {
     if (tmp) fs.rmSync(tmp, { force: true })
   }
 }
+function useTemporaryKey() {
+  secret = crypto.randomBytes(32)
+}
 module.exports = {
+  useTemporaryKey,
   normalize,
   records,
   canonical,

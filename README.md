@@ -1,14 +1,24 @@
 # TokenBrake for Claude Code
 
-**0.10.0-alpha.1 · Local candidate.** Use this for local visibility and a reminder to stop delegating. An agent with shell access can disable the hook or change its data. Client errors and timeouts may skip checks. Use provider controls for billing. A live denial has yet to be verified on this Windows build.
+**0.11.0-alpha.1 · Local candidate.** Use this for local visibility and a reminder to stop delegating. An agent with shell access can disable the hook or change its data. Client errors and timeouts may skip checks. Use provider controls for billing. A live denial has yet to be verified on this Windows build.
 
 **See which sessions use the most tokens, find repeated tool calls, and cap future subagent delegations.** TokenBrake reads local Claude Code transcripts and builds an offline HTML report.
 
 [Version history](CHANGELOG.md) · [中文快速上手](README.zh-CN.md) · [Give feedback](https://github.com/rainli11/tokenbrake/issues/new?template=feedback.md) · [MIT license](LICENSE)
 
-## Windows x64 portable candidate (0.10.0)
+## First run
 
-Extract the entire ZIP to a trusted permanent folder and run TokenBrake.exe. Choose Demo first. The unsigned launcher requires .NET Framework 4.8 and includes Node 24.15.0 in app. Verify provenance before running. Uninstall project hooks before moving the folder. Closing the launcher stops the console and leaves installed hooks active.
+Open **TokenBrake.exe** on Windows or run **node cli.cjs ui --overview** from source and open the private loopback link. The first view checks the last 30 days of local logs across projects. It prefers the Claude Code log directory and falls back to Windows Desktop logs if that directory is absent. For a specific source use **ui --overview --logs "path/to/logs"**.
+
+Select **Inspect session** to expand the session with the most repeated delegations, or the highest raw volume if there are no repeats. Identical parameters can be valid retries. Orange bars flag days above twice the preceding active-day average, after at least three earlier days. These are review prompts, not measured savings.
+
+This view cannot install hooks or change budgets. It skips the persistent audit cache and uses temporary fingerprints. Close the browser tab and stop the launcher service when finished. Choose Demo for synthetic examples or Project for optional settings.
+
+![English walkthrough with synthetic logs](assets/demo.gif)
+
+## Windows x64 portable candidate (0.11.0)
+
+Extract the entire ZIP to a trusted permanent folder and run TokenBrake.exe. Usage opens automatically. Stop the service to change modes. The unsigned launcher requires .NET Framework 4.8 and includes Node 24.15.0 in app. Verify provenance before running. Uninstall project hooks before moving the folder. Closing the launcher stops the console and leaves installed hooks active.
 
 When the default Claude Code projects directory is absent, the console checks Windows Claude Desktop logs. Use --desktop to select them explicitly. The audit can span projects. A local check of seven Desktop logs matched independent raw token totals. They contained no delegations, so client enforcement and billing remain unverified.
 
@@ -17,9 +27,9 @@ Build on Windows with the extracted official Node archive and a fresh destinatio
     python windows/build.py C:/node-v24.15.0-win-x64 C:/build/TokenBrake
     python tests/portable.py C:/build/TokenBrake/app
 
-## Local management console (0.10 source build)
+## Local management console (0.11 source build)
 
-Use Node 24 from the extracted 0.10 source folder. To try the Chinese interface with synthetic data and disposable settings, run **node cli.cjs ui --demo**.
+Use Node 24 from the extracted 0.11 source folder. To try the Chinese interface with synthetic data and disposable settings, run **node cli.cjs ui --demo**.
 
 For a real project, run **node cli.cjs ui --project "/path/to/project"**. The console binds to IPv4 loopback, uses a random port and prints a private access link. Open the full link in your browser. Do not share it. If you reload, reopen the terminal link. Stop with Ctrl+C or let it expire after 30 idle minutes.
 
@@ -31,7 +41,7 @@ Switch between Chinese and English using the header. Some diagnostics keep their
 
 Import JSON merges rates into your draft by exact model ID. Other models stay in place. Files are limited to 64 KiB and 200 models. Use [prices.example.json](prices.example.json) for the format. The illustrative array lists input, output, cache read and cache creation USD per million tokens. Preview and confirm to save. Export includes draft prices only.
 
-### Daily budgets in the 0.10.0 candidate
+### Daily budgets in the 0.11.0 candidate
 
 Run **npm run demo** or use Demo-Windows.cmd for the sandbox. The budget tab shows ledger usage and flags thresholds at 80%. Demo counts are synthetic. Preview changes before confirming. The editor preserves other fields and stores one prior configuration in limits.previous.json. It never installs hooks automatically. Pause delegations before changing rates. A filesystem replacement and SQLite commit cannot be made crash-atomic together. If interrupted, check the configuration and ledger basis using doctor before resuming.
 

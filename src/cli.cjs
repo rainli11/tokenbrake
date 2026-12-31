@@ -6,7 +6,7 @@ const { doctor } = require('./doctor.cjs')
 const history = require('./history.cjs')
 const maintenance = require('./maintenance.cjs')
 const help = `TokenBrake • Agent/Task limits and optional observed-usage cutoffs
-  ui (--demo | --project DIR [--logs PATH | --desktop])
+  ui (--overview | --demo | --project DIR [--logs PATH | --desktop])
   scan [path | --desktop | --demo] [days] [--all] [--cap N] [--names] [--cache] [--follow-symlinks]
   replay <path> [cap] [--days N | --all]
   install [cap] | uninstall | restore (--original | --id FILE) | backups [--project DIR] [--dry-run]
@@ -31,7 +31,7 @@ module.exports = async function main(cmd, args) {
   const opt = {},
     pos = []
   const allowed = {
-    ui: ['--project', '--logs'],
+    ui: ['--overview', '--project', '--logs'],
     meter: ['--tokenbrake-v2'],
     scan: ['--share-safe', '--names', '--all', '--cache', '--follow-symlinks', '--days', '--cap'],
     replay: ['--days', '--all', '--cap', '--cache', '--follow-symlinks'],
@@ -62,6 +62,8 @@ module.exports = async function main(cmd, args) {
   }
   if (cmd === 'scan' && pos.length === 1 && /^\d+$/.test(pos[0])) pos.unshift(undefined)
   if (cmd === 'ui') {
+    const overview = !!opt['--overview']
+    if (overview && (pos.length || opt['--project'])) throw Error('Choose --overview or a project')
     const desktop = pos.includes('--desktop')
     if (desktop) {
       pos.splice(pos.indexOf('--desktop'), 1)
@@ -70,11 +72,12 @@ module.exports = async function main(cmd, args) {
     const demo = pos.length === 1 && pos[0] === '--demo'
     if (
       (demo && (opt['--project'] || opt['--logs'])) ||
-      (!demo && (pos.length || !opt['--project']))
+      (!demo && !overview && (pos.length || !opt['--project']))
     )
-      throw Error('Use ui --demo or ui --project DIR [--logs PATH | --desktop]')
+      throw Error('Use ui --overview, ui --demo or ui --project DIR [--logs PATH | --desktop]')
     const { url, server } = await require('./ui.cjs').start({
       desktop,
+      overview,
       demo,
       project: opt['--project'],
       logs: opt['--logs'],

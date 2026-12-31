@@ -1,5 +1,12 @@
 # TokenBrake release notes
 
+## 0.11.0-alpha.1 · local candidate
+
+- Start the Windows launcher in local usage overview mode. Install no hooks on startup.
+- Inspect repeated delegation inputs and daily usage spikes, with direct navigation to a relevant session.
+- Use ephemeral duplicate matching and no persistent audit cache in overview mode.
+- Include an English walkthrough using synthetic sessions.
+
 ## 0.10.0-alpha.1 · local candidate
 
 - Preserve transcript warnings in the validated cache. Move console scans to a worker with cancellation.

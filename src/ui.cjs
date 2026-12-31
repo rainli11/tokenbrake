@@ -73,12 +73,14 @@ function model(project, demo) {
   }
   return { state: () => inspect().info, preview, apply }
 }
-async function start({ demo, project, logs, desktop = false }) {
+async function start({ demo, overview = false, project, logs, desktop = false }) {
   if (demo) {
     project = path.join(require('./state.cjs').home, 'demo-project')
     fs.mkdirSync(project, { recursive: true })
   }
-  const manager = model(project, !!demo)
+  const manager = overview
+    ? { state: () => ({ overview: true, limit: null }) }
+    : model(project, !!demo)
 
   if (demo && !fs.existsSync(budget.file))
     fs.writeFileSync(
@@ -93,10 +95,14 @@ async function start({ demo, project, logs, desktop = false }) {
     (desktop || (!fs.existsSync(discovery.projects) && discovery.desktop().length > 0))
   const source = demo ? '--demo' : logs ? path.resolve(logs) : useDesktop ? '--desktop' : undefined
   const sourceLabel = demo ? 'Demo' : logs ? 'JSONL' : useDesktop ? 'Claude Desktop' : 'Claude Code'
-  const limits = require('./limits-editor.cjs').editor(
-    fs.realpathSync(project),
-    demo ? null : () => (logs ? [source] : useDesktop ? discovery.desktop() : [discovery.projects]),
-  )
+  const limits = overview
+    ? null
+    : require('./limits-editor.cjs').editor(
+        fs.realpathSync(project),
+        demo
+          ? null
+          : () => (logs ? [source] : useDesktop ? discovery.desktop() : [discovery.projects]),
+      )
   const key = token()
   let origin,
     scanning = false,
@@ -137,6 +143,8 @@ async function start({ demo, project, logs, desktop = false }) {
       }
       const data = JSON.parse(Buffer.concat(chunks).toString('utf8'))
       renew()
+      if (overview && !['/state', '/audit', '/audit/status', '/audit/cancel'].includes(req.url))
+        return send(403, { error: 'Overview is read-only' })
       switch (req.url) {
         case '/limits':
           return send(200, limits.state())
@@ -163,7 +171,8 @@ async function start({ demo, project, logs, desktop = false }) {
           try {
             const options = {
               days: data.days,
-              cache: !demo,
+              cache: !demo && !overview,
+              overview,
               demoPrices: demo ? budget.load().prices || {} : undefined,
             }
             const result = await new Promise((resolve, reject) => {

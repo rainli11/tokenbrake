@@ -163,3 +163,45 @@ test('worker cancellation keeps management API responsive and allows another aud
   assert.equal((await post('limits')).status, 200)
   assert.equal((await post('audit', { days: 7 })).status, 200)
 })
+test('overview analyzes recent logs without exposing mutation endpoints', async (t) => {
+  const logs = path.join(home, 'overview.jsonl')
+  const timestamp = new Date().toISOString()
+  fs.writeFileSync(
+    logs,
+    JSON.stringify({
+      type: 'assistant',
+      timestamp,
+      sessionId: 'example',
+      message: {
+        id: 'a',
+        usage: { input_tokens: 7 },
+        content: [1, 2].map((id) => ({
+          type: 'tool_use',
+          name: 'Agent',
+          id: String(id),
+          input: { topic: 'demo' },
+        })),
+      },
+    }),
+  )
+  const { server, url } = await start({ overview: true, logs })
+  t.after(() => server.close())
+  const { origin, hash } = new URL(url)
+  const post = (route, body = {}) =>
+    fetch(origin + '/' + route, {
+      method: 'POST',
+      headers: {
+        Origin: origin,
+        Authorization: 'Bearer ' + hash.slice(1),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    })
+  assert.equal((await (await post('state')).json()).overview, true)
+  for (const route of ['limits', 'limits/apply', 'preview', 'apply'])
+    assert.equal((await post(route)).status, 403)
+  const result = await (await post('audit', { days: 30 })).json()
+  assert.equal(result.rows[0].delegationRepeats, 1)
+  assert.equal(result.rows[0].total, 7)
+  assert.equal(result.cached, 0)
+})

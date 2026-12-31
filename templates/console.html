@@ -13,10 +13,15 @@ nav{display:flex;gap:4px;margin-bottom:22px;padding:4px;background:#e7edf2;width
 #changes{max-height:45vh;overflow:auto;overflow-wrap:anywhere}#changes div,#limitMsg:not(:empty){padding:10px 14px;background:#eaf4f3;border-radius:8px;margin:10px 0}
 @media(max-width:790px){#quotaFields,.rate{grid-template-columns:1fr 1fr;gap:10px}.rate label:first-child{grid-column:1/-1}.rate{padding:10px 0;border-bottom:1px solid #ddd}#budgetPanel{padding:16px}}
 #monitor{margin:0 0 20px;padding:14px 18px;border-left:4px solid #087869}#monitor[data-level="1"],#monitor[data-level="2"]{border-left-color:#c66616;background:#fff8ed}#monitor[data-level="3"]{border-left-color:#be352a;background:#fff2ef}#healthData{overflow-wrap:anywhere}#lang{background:#273953;border-color:#597087;color:white;font-size:13px;padding:5px 10px}#mode{font-size:12px}@media(max-width:520px){header div{gap:7px}#mode{font-size:10px}.logo{display:none}header strong{font-size:16px}#quotaFields{grid-template-columns:1fr}.rate{grid-template-columns:repeat(2,minmax(0,1fr))}nav button{padding:8px}}
+[hidden]{display:none!important}
+#insight{display:flex;gap:18px;align-items:center;padding:17px 21px;margin:16px 0 18px;background:#e2f3ef;border:1px solid #b5ded4;border-radius:14px;color:#134a44}
+#insight b{font-size:16px;display:block}#insight p{margin:3px 0;color:#33605c}
+#insight button{margin-left:auto;white-space:nowrap}#insight .dot{font-size:22px;font-weight:700;color:#087869}
+@media(max-width:700px){#insight{flex-wrap:wrap;gap:5px}#insight .dot{display:none}}
 </style>
 <header><div><i class="logo"></i><strong>TokenBrake</strong><span> /　Claude Code 管理台</span><b class="push" id="mode">本机连接中</b><button id="lang">English</button></div></header>
 <main><section id="monitor"><div class="flex"><b id="healthTitle" role="status">读取预算中…</b><small id="checked" class="push"></small><select id="interval" aria-label="账本刷新频率"><option value="0">手动更新</option><option value="10">每 10 秒</option><option value="30">每 30 秒</option><option value="60">每 60 秒</option></select><button id="refreshLedger">更新账本</button></div><p id="healthData"></p></section><nav aria-label="功能"><button id="overviewTab" aria-pressed="true">用量概览</button><button id="budgetTab" aria-pressed="false">每日预算与价格</button></nav><div id="overview">
-<div class="flex"><h1>委派与用量</h1><small>本地提醒与限次，不保证账单上限 / Local guardrail only</small><select class="push" id="days" aria-label="扫描范围"><option value="7">近 7 天</option><option value="14">近 14 天</option><option value="30" selected>近 30 天</option><option value="90">近 90 天</option></select><button id="stopScan" hidden>取消扫描 / Cancel</button><button id="reload">重新扫描</button></div>
+<div class="flex"><h1>委派与用量</h1><small id="guardrail"></small><select class="push" id="days" aria-label="扫描范围"><option value="7">近 7 天</option><option value="14">近 14 天</option><option value="30" selected>近 30 天</option><option value="90">近 90 天</option></select><button id="stopScan" hidden>取消扫描 / Cancel</button><button id="reload">重新扫描</button></div>
 <p id="scope"></p><div role="alert" id="error"></div><div role="status" id="notice"></div>
 <div class="cards">
 <article>子代理调用<strong id="calls">—</strong><small id="sessions">Agent / Task</small></article>
@@ -24,11 +29,12 @@ nav{display:flex;gap:4px;margin-bottom:22px;padding:4px;background:#e7edf2;width
 <article>原始 Token 量<strong id="tokens">—</strong><small>含缓存读取和写入</small></article>
 <article>估算费用<strong id="usd">—</strong><small id="price">按模型单价估算</small></article>
 </div>
+<div id="insight" hidden><span class="dot" aria-hidden="true">↗</span><div><b id="focusTitle"></b><p id="recommendation"></p></div><button id="showFocus"></button></div>
 <div class="grid">
 <section><div class="flex"><h2>每日用量</h2><select id="metric" class="push" aria-label="趋势指标"><option value="tokens">Token 数</option><option value="estimatedUSD">估算费用 · USD</option></select></div>
 <div id="chart"></div><div class="flex muted"><span id="start"></span><span class="push" id="end"></span></div>
 <div id="point" aria-live="polite"></div><p id="trend">选择柱形查看当天数据，仅展示有记录的日期。</p></section>
-<aside><div class="flex"><h2>项目委派上限</h2><span id="badge" class="push">未读取</span></div><p id="path"></p>
+<aside><div class="flex"><h2 id="capTitle">项目委派上限</h2><span id="badge" class="push">未读取</span></div><p id="path"></p>
 <div class="flex"><label for="cap">每会话最多调用</label><input class="push" id="cap" type="number" min="1" max="99" value="2"> 次</div>
 <input id="slider" type="range" aria-label="模拟每会话上限" min="1" max="99" value="2">
 <div id="impact"></div><p>模拟仅计算当前窗口，不含加额和更早的调用。调整滑块不会写入配置。</p>
@@ -182,21 +188,29 @@ async function api(route,body={}){
  return obj
 }
 function failure(e){
+ if(state?.overview&&e.message.startsWith('No logs found'))return text('error',tr('未发现 Claude 日志。在启动器点击「停止服务」，再选「演示」查看样例。也可用 ui --overview --logs 指定 JSONL 文件。','No Claude logs found. Stop the service and select Demo, or use ui --overview --logs with a JSONL file.'))
  if(e.message.startsWith('No logs found'))return text('error',tr("未找到 Claude Code 日志。可用 --logs 指定日志目录或 JSONL 文件，仍可管理项目设置。","No Claude Code logs found. Pass --logs with a folder or JSONL file. Project settings are still available."))
  if(e.message.startsWith('No matching sessions'))return text('error',tr("当前时间段没有可分析的会话，请尝试更长的时间范围。","No sessions in this window. Try a longer range."))
  text('error',e.message==='Failed to fetch'?tr("管理台已断开，请检查终端。","Disconnected. Check the terminal."):e.message)}
 function update(info){
  state=info
+ text('guardrail',tr('用量参考，不保证账单上限','Local estimates only'))
+ if(state.overview){
+   $('monitor').hidden=true
+   document.querySelector('nav').hidden=true
+   text('capTitle',tr('模拟委派上限','Simulate a cap'))
+ }
  text('mode',snapshot?tr("●  离线演示","● Offline sample"):state.demo?tr("●  临时演示","● Sandbox"):tr("●  仅本机","● Local only"))
  text('scope',(state.demo?'':(state.sourceLabel||'Claude Code')+' · ')+(state.demo?tr("合成日志 · 示例价格 · 不影响真实项目","Synthetic logs and illustrative rates. Real projects are unaffected."):tr("用量汇总整个日志来源，可能包含多个项目。委派上限只影响指定项目。","Usage covers the full log source, which can include multiple projects. The cap applies to the selected project only.")))
- text('path',state.demo?tr('演示项目','Sample project'):state.project)
+ if(state.overview)text('scope',state.sourceLabel+tr(' · 全部可用项目 · 本机分析，不安装 Hook',' · All available projects · Local analysis only'))
+ text('path',state.overview?tr('仅试算。要配置项目，请在启动器停止服务后选择“项目”。','Simulation only. Stop the service and choose Project to configure hooks.'):state.demo?tr('演示项目','Sample project'):state.project)
  text('badge',state.disabled?tr("已禁用","Disabled"):state.duplicate?tr("重复配置","Duplicate hooks"):state.limit?tr("已配置 ","Configured: ")+state.limit+tr(" 次"," calls"):tr("未安装","Not installed"))
  $('install').disabled=state.disabled
  $('install').textContent=state.limit?tr("预览修改","Preview update"):tr("预览安装","Preview install")
  $('remove').hidden=!state.limit
  $('days').hidden=state.demo
  $('reload').hidden=!!snapshot
- document.querySelector('.actions').hidden=!!snapshot
+ document.querySelector('.actions').hidden=!!snapshot||!!state.overview
  $('slider').value=$('cap').value=state.limit||2
  if(snapshot)text('status',tr("离线样例仅供模拟。运行 node cli.cjs ui --demo 可试用安装和卸载。","Offline simulation only. Run node cli.cjs ui --demo to test installation and removal."))
 }
@@ -234,11 +248,11 @@ function table(){
  $('slider').value=n
  if(!data){text('impact',tr("暂无日志可模拟","No data to simulate."));return}
  const over=data.rows.filter(r=>r.calls>n)
- text('impact',over.length+tr(" 个会话合计超出 "," sessions over cap by a total of ")+over.reduce((a,r)=>a+r.calls-n,0)+tr(" 次"," calls"))
+ text('impact',over.length+tr(" 个会话合计超出 ",over.length===1?" session over cap by a total of ":" sessions over cap by a total of ")+over.reduce((a,r)=>a+r.calls-n,0)+tr(" 次"," calls"))
  const list=$('filter').checked?over:data.rows
  const max=Math.max(1,Math.ceil(list.length/20))
  page=Math.min(page,max-1)
- text('count',list.length+tr(" 个会话 · 第 "," sessions · page ")+(page+1)+' / '+max+tr(" 页",""))
+ text('count',list.length+tr(" 个会话 · 第 ",list.length===1?" session · page ":" sessions · page ")+(page+1)+' / '+max+tr(" 页",""))
  $('prev').disabled=page===0;$('next').disabled=page===max-1
  $('rows').replaceChildren()
  for(const r of list.slice(page*20,page*20+20)){
@@ -250,20 +264,55 @@ function table(){
   const detail=document.createElement('p')
   detail.textContent=tr("输入 ","Input ")+fmt(r.input)+tr(" · 输出 "," · Output ")+fmt(r.output)+tr(" · 缓存读 "," · Cache read ")+fmt(r.read)+tr(" · 写 "," · Write ")+fmt(r.write)+'。'+(r.admitted==null?tr("无可核对的账本记录。","No ledger evidence."):tr("放行 ","Admitted ")+r.admitted+tr(" · 拒绝 "," · Denied ")+r.denied+tr(" · 未匹配 "," · Unmatched ")+r.unmatched)+' '+r.patterns.map(p=>p.name+' '+p.hash+' × '+p.n).join(' / ')
   box.append(detail);row.insertCell().append(box)
-  for(const v of [r.calls,r.delegationRepeats,fmt(r.total),r.unpriced||!r.messages?'—':money(r.estimatedUSD),Math.max(0,r.calls-n)])row.insertCell().textContent=v
+  for(const v of [r.calls,r.delegationRepeats,fmt(r.total),r.unpriced||!r.messages||!r.total?'—':money(r.estimatedUSD),Math.max(0,r.calls-n)])row.insertCell().textContent=v
  }
 }
+function recommend(){
+ const rows=data.rows
+ $('showFocus').hidden=false
+ if(!rows.some(row=>row.total>0||row.calls>0)){
+   const extend=!state.demo&&Number($('days').value)<90
+   text('focusTitle',tr('当前记录没有非零用量','No nonzero usage recorded'))
+   text('recommendation',tr('这不代表实际费用为零。请检查日志来源，或扩大时间范围。','This does not establish zero spend. Check your log source or try a longer window.'))
+   text('showFocus',tr('查看近 90 天','View last 90 days'))
+   $('showFocus').hidden=!extend
+   $('showFocus').onclick=()=>{$('days').value='90';scan()}
+   $('insight').hidden=false
+   return
+ }
+ const repeated=rows.reduce((a,b)=>a.delegationRepeats>=b.delegationRepeats?a:b)
+ const heavy=rows.reduce((a,b)=>a.total>=b.total?a:b)
+ const repeat=!data.fingerprintUnavailable && repeated.delegationRepeats>0
+ const target=repeat?repeated:heavy
+ const n=target.delegationRepeats
+ const peak=data.alerts.at(-1)
+ text('focusTitle',repeat?tr('一个会话中发现 '+n+' 次重复委派',n+' repeat delegations in one session'):tr('用量最高的会话','Highest-volume session'))
+ const advice=repeat?tr('展开会话，核对相同参数的调用是否属于必要重试。若反复审查相同内容，可合并审查任务。','Review identical inputs before rerunning the same task. Combine duplicate reviews where possible.'):
+ target.read>target.total/2?tr('缓存读取占比超过一半。检查长上下文，换任务时考虑开启新会话。','Cache reads account for over half the volume. Consider a fresh session when switching tasks.'):
+ tr('查看输入输出明细，优先缩小大文件和长工具结果的范围。','Inspect input and output totals. Narrow large file reads and tool results first.')
+ text('recommendation',(peak?peak+tr(' 用量异常。',' usage spike. '):'')+advice)
+ text('showFocus',tr('查看会话 ↓','Inspect session ↓'))
+ $('showFocus').onclick=()=>{
+   $('filter').checked=false
+   const index=rows.indexOf(target)
+   page=Math.floor(index/20);table()
+   const detail=$('rows').rows[index%20]?.querySelector('details')
+   if(detail){detail.open=true;detail.scrollIntoView({block:'center'})}
+ }
+ $('insight').hidden=false
+}
 function drawOverview(){
+  recommend()
   data.rows.sort((a,b)=>b.calls-a.calls)
   const sum=k=>data.rows.reduce((t,r)=>t+r[k],0)
-  const priced=!data.unpriced&&data.rows.every(r=>r.messages>0)
+  const priced=!data.unpriced&&data.rows.every(r=>r.messages>0&&r.total>0)
   text('calls',fmt(sum('calls')));text('repeat',fmt(sum('delegationRepeats')))
   text('sessions',data.rows.length+tr(" 个会话 · Agent / Task"," sessions · Agent / Task"))
   text('tokens',fmt(sum('total')));text('usd',priced?money(sum('estimatedUSD')):tr("未知","Unknown"))
   text('price',data.demo&&priced?tr("演示价格，非实际账单","Sample rates, illustrative only"):priced?tr("按模型单价估算","Estimated from model rates"):tr("缺少价格或用量数据","Missing rates or usage"))
   $('metric').options[1].disabled=!priced
   if(!priced)$('metric').value='tokens'
-  text('notice',[data.shapeGaps?tr('部分助手记录字段不完整，用量可能少计。','Some assistant records have missing or unrecognized fields. Usage may be undercounted.'):'',data.fingerprintUnavailable?tr('重复分析不可用，请运行 fingerprint --rotate。','Duplicate analysis unavailable. Run fingerprint --rotate.'):'',data.failed||data.skipped?tr("部分数据未计入，失败文件 ","Partial data. Failed files: ")+data.failed+tr("，跳过记录 ",", skipped records: ")+data.skipped+'。':'',data.historyStatus==="lost"?tr("账本丢失，请从可信备份恢复。","Initialized ledger is missing. Restore from a trusted backup."):data.historyStatus==="busy"?tr("账本繁忙，请稍后重试。","Ledger busy. Try again shortly."):data.historyUnavailable&&!data.demo?tr("无法核对 Hook 历史。","Hook history unavailable."):''].join(' ').trim())
+  text('notice',[data.shapeGaps?tr('部分助手记录字段不完整，用量可能少计。','Some assistant records have missing or unrecognized fields. Usage may be undercounted.'):'',data.fingerprintUnavailable?tr('重复分析不可用，请运行 fingerprint --rotate。','Duplicate analysis unavailable. Run fingerprint --rotate.'):'',data.failed||data.skipped?tr("部分数据未计入，失败文件 ","Partial data. Failed files: ")+data.failed+tr("，跳过记录 ",", skipped records: ")+data.skipped+'。':'',data.historyStatus==="lost"?tr("账本丢失，请从可信备份恢复。","Initialized ledger is missing. Restore from a trusted backup."):data.historyStatus==="busy"?tr("账本繁忙，请稍后重试。","Ledger busy. Try again shortly."):data.historyUnavailable&&!data.demo&&!state.overview?tr("无法核对 Hook 历史。","Hook history unavailable."):''].join(' ').trim())
   chart()
 }
 $('stopScan').onclick=()=>api('audit/cancel').catch(failure)
@@ -278,6 +327,7 @@ async function scan(){
  text('error','');text('notice',tr("正在读取本地日志…","Reading local logs…"));text('impact','');$('prev').disabled=$('next').disabled=true
  $('reload').disabled=$('days').disabled=true
  data=null
+ $('insight').hidden=true
  $('chart').replaceChildren();$('rows').replaceChildren()
  for(const id of ['calls','repeat','usd','tokens'])text(id,'—')
  for(const id of ['start','end','point','trend','count','sessions','price'])text(id,'')
@@ -628,5 +678,5 @@ function language(){
 }
 $('lang').onclick=language
 
-api('state').then(info=>{update(info);refreshLedger();return scan()}).catch(failure)
+api('state').then(info=>{update(info);if(!info.overview)refreshLedger();return scan()}).catch(failure)
 </script></html>
