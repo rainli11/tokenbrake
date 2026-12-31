@@ -23,3 +23,21 @@ test('dashboard paging, sorting, filter and exported rows',async()=>{
   assert.equal(csv.length,2)
   assert.ok(csv[1].startsWith('s100,'))
 })
+
+test('demo visibly distinguishes unavailable history from zero denials',async()=>{
+  const fs=require('node:fs'),path=require('node:path')
+  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'view-'))
+  process.env.BRAKE_HOME=dir
+  try{
+    const data=await require('../src/audit.cjs').audit('--demo')
+    const {render,redact}=require('../src/report.cjs')
+    const elements={sort:{value:'calls'}}
+    require('node:vm').runInNewContext(render(data).split('<script>')[1].split('</script>')[0],{
+      document:{getElementById:id=>elements[id]??={}},Blob,URL,setTimeout
+    })
+    assert.match(elements.history.textContent,/no live hook decisions/)
+    assert.doesNotMatch(elements.body.innerHTML,/denied null|admitted null/)
+    assert.match(elements.body.innerHTML,/Hook matching unavailable/)
+    assert.doesNotMatch(render(redact(data)),/<th>denied|<td>null/)
+  }finally{fs.rmSync(dir,{recursive:true,force:true})}
+})

@@ -41,7 +41,7 @@ node cli.cjs replay sample.jsonl --all --json
 node cli.cjs scan --desktop --all --share-safe
 ~~~
 
-Open the timestamped HTML file printed by scan. The demo uses fabricated events, dates and prices. It does not modify project settings. Scan defaults to ~/.claude/projects or CLAUDE_CONFIG_DIR/projects. On Windows --desktop discovers nested Claude and Claude-3p local-agent-mode-sessions directories. Explicit JSONL files and directories also work. The default window is 30 rolling days. Use --days 14 or --all (includes undated records). Replay uses the same engine without writing HTML.
+Open the timestamped HTML file printed by scan. When decision matching is unavailable the JSON admission, rejection and unmatched counts are null. The CSV leaves those entries blank. The demo uses fabricated events, dates and prices. It does not modify project settings. Scan defaults to ~/.claude/projects or CLAUDE_CONFIG_DIR/projects. On Windows --desktop discovers nested Claude and Claude-3p local-agent-mode-sessions directories. Explicit JSONL files and directories also work. The default window is 30 rolling days. Use --days 14 or --all (includes undated records). Replay uses the same engine without writing HTML.
 
 ## Health checks in 0.7.3
 
@@ -65,18 +65,37 @@ Stop hooks and back up the entire private state directory before running any led
 
 ## Install and diagnose
 
-Run from the trusted project, substituting the absolute CLI path. The nearest Git root is used unless you specify --project.
+Keep TokenBrake in a stable directory. The installed hooks use the absolute paths to Node and cli.cjs. From that directory, replace "/path/to/project" with the trusted project you want to limit.
+
+### 1. Preview
 
 ~~~sh
-node /path/to/cli.cjs install 2 --project . --dry-run
-node /path/to/cli.cjs install 2 --project .
-node /path/to/cli.cjs doctor --project . --json
-node /path/to/cli.cjs doctor --live --project .
-node /path/to/cli.cjs history 7 --json
-node /path/to/cli.cjs status --json
-node /path/to/cli.cjs grant 0123456789abcdef 1
-node /path/to/cli.cjs uninstall --project .
+node cli.cjs install 2 --project "/path/to/project" --dry-run
 ~~~
+
+Review the proposed settings file, runtime, state directory, session cap and sampler names. Preview checks configuration and ledger compatibility without creating the ledger or editing project settings. It cannot guarantee write access or that Claude will run the command.
+
+### 2. Install and check
+
+~~~sh
+node cli.cjs install 2 --project "/path/to/project"
+node cli.cjs doctor --project "/path/to/project" --probe
+~~~
+
+Restart Claude Code, check /hooks and make a real Agent request in that project. Then inspect the evidence.
+
+~~~sh
+node cli.cjs doctor --project "/path/to/project" --live
+node cli.cjs history 7 --json
+~~~
+
+### Remove the hooks only when you want to stop limiting this project
+
+~~~sh
+node cli.cjs uninstall --project "/path/to/project"
+~~~
+
+Restart Claude Code again. Uninstall preserves history. To inspect a session or grant more calls, run **status --json** and **grant SESSION_ID 1** separately.
 
 **Verify a real delegation before relying on protection.** Doctor checks the project handler, limits, ledger and recent evidence. --live requires a recorded event with PreToolUse, permission mode and transcript path fields for this project, after the latest settings write and within the last 24 hours, with matching cap and policy. It sends no request and cannot prove the client honored a denial. Check history after a deliberate test. Hook timeouts, disabled hooks, renamed tools, unsupported shells and failures to launch a shell can leave requests unprotected. Missing required IDs on matched requests deny delegation. No coverage for Workflow, direct API use or tasks already running. See [Claude Code hooks](https://code.claude.com/docs/en/hooks).
 

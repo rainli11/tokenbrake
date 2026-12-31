@@ -177,21 +177,29 @@ async function audit(source, options = {}) {
         }
       }
     let decisions = new Map()
-    if (!demo) {
-      if (Number(process.versions.node.split('.')[0]) < 22) stats.historyUnavailable = true
+    stats.historyStatus = demo
+      ? 'demo'
+      : Number(process.versions.node.split('.')[0]) < 22
+        ? 'unsupported'
+        : !fs.existsSync(require('./db.cjs').file)
+          ? 'missing'
+          : 'available'
+    if (stats.historyStatus === 'available') {
       try {
         decisions = require('./history.cjs').coverage(all ? 99999 : days)
       } catch {
-        stats.historyUnavailable = true
+        stats.historyStatus = 'unreadable'
         console.error('No decision history available. Check doctor.')
       }
     }
+    stats.historyUnavailable = stats.historyStatus !== 'available'
     const daily = {}
     const prices = demo ? { 'demo-model': [3, 15, 0.3, 3.75] } : limits.prices || {}
     const rates = new Map(Object.entries(prices).map(([model, values]) => [key(model), values]))
     await aggregate(events, patterns, groups, decisions, rates, daily)
     const rows = Array.from(groups.values(), (g) => ({
       ...g,
+      ...(stats.historyUnavailable ? { admitted: null, denied: null, unmatched: null } : {}),
       total: g.input + g.output + g.read + g.write,
       repeats: g.delegationRepeats + g.toolRepeats,
       over: decide(g.calls, limit).over,

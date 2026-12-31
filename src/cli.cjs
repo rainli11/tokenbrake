@@ -10,7 +10,7 @@ const help = `TokenBrake • Agent/Task limits and optional observed-usage cutof
   replay <path> [cap] [--days N | --all]
   install [cap] | uninstall | restore (--original | --id FILE) | backups [--project DIR] [--dry-run]
   bootstrap <file.jsonl> [--rescan] | doctor [--probe] [--transcript FILE] [--metering] [--project DIR] [--live] [--repair] | config [cap] | status | grant <session> <1-99>
-  migrate [--apply] | gc [days] [--dry-run | --apply] [--reports] [--snapshots] | limits | history [days] | clean [days] [--apply] | demo | help
+  migrate [--apply] | gc [days] [--dry-run | --apply] [--reports] [--snapshots] | limits | history [days] | clean [days] [--apply] | demo | version | help
 Add --json for machine output or scan --share-safe for redacted reports.\nDefault cap 2 (1–99), window 30 days. Use --all for undated logs.`
 function positive(v) {
   if (!/^[1-9]\d{0,3}$/.test(String(v))) throw Error('Days must be 1–9999')
@@ -72,7 +72,14 @@ module.exports = async function main(cmd, args) {
     }[cmd] || 0)
   )
     throw Error(help)
+  if (cmd === 'version' || cmd === '--version' || cmd === '-v')
+    return emit({ version: require('../package.json').version, node: process.versions.node })
   if (cmd === 'scan' || cmd === 'replay') {
+    if (opt['--days'] && cmd === 'scan' && value !== undefined)
+      throw Error('Specify the window only once')
+    if (opt['--all'] && (opt['--days'] || (cmd === 'scan' && value !== undefined)))
+      throw Error('Choose --all or a day window')
+    if (opt['--share-safe'] && opt['--names']) throw Error('Choose --share-safe or --names')
     const scan = cmd === 'scan'
     if (!scan && !arg) throw Error(help)
     const days = positive(opt['--days'] ?? (scan ? value : undefined) ?? 30)
@@ -113,9 +120,16 @@ module.exports = async function main(cmd, args) {
     throw Error('Choose one action')
   if (['install', 'uninstall', 'restore', 'backups'].includes(cmd)) {
     if (cmd === 'install') {
-      settings.locate(opt['--project'])
+      const file = settings.locate(opt['--project'])
+      settings.plan(
+        fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null,
+        file,
+        'install',
+        arg,
+      )
       cap(arg)
       require('./budget.cjs').load()
+      require('./db.cjs').preflight()
       if (!opt['--dry-run']) require('./db.cjs').open(() => {})
     }
     const messages = [],
@@ -177,13 +191,11 @@ module.exports = async function main(cmd, args) {
   }
   if (cmd === 'history')
     return emit(
-      history
-        .read(positive(arg ?? 7))
-        .map((r) => ({
-          ...r,
-          ...require('./decisions.cjs').classify(r.reason),
-          time: new Date(r.time).toISOString(),
-        })),
+      history.read(positive(arg ?? 7)).map((r) => ({
+        ...r,
+        ...require('./decisions.cjs').classify(r.reason),
+        time: new Date(r.time).toISOString(),
+      })),
     )
   if (cmd === 'status') return emit(history.status())
   if (cmd === 'demo') {

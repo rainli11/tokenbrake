@@ -140,4 +140,23 @@ function add(db, row, day) {
     for (const project of ['*', row.project]) inc.run(day, project)
   }
 }
-module.exports = { open, write, transaction, legacy, file, DAY, counter, add }
+function preflight() {
+  if (!sqlite()) throw Error('Hook installation needs node:sqlite. Use Node 24 LTS.')
+  if (fs.lstatSync(home, { throwIfNoEntry: false })?.isSymbolicLink())
+    throw Error('Refusing linked state directory')
+  if (!fs.existsSync(file)) {
+    if (legacy()) throw Error('Legacy state found. Stop older hooks and run migrate --apply.')
+    return
+  }
+  open(
+    (db) => {
+      const version = db.prepare('PRAGMA user_version').get().user_version
+      if (version !== 1 && version !== 2)
+        throw Error('Unsupported or uninitialized ledger. Run doctor.')
+      if (db.prepare("SELECT 1 FROM meta WHERE k='migration' AND v='pending'").get())
+        throw Error('Migration incomplete. Run migrate --apply.')
+    },
+    { readOnly: true },
+  )
+}
+module.exports = { preflight, open, write, transaction, legacy, file, DAY, counter, add }

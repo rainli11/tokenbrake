@@ -8,6 +8,7 @@ function check(file, ancestry = []) {
   assert(!ancestry.includes(file), 'Module cycle: ' + [...ancestry, file].join(' -> '))
   if (checked.has(file)) return
   const source = fs.readFileSync(file, 'utf8')
+  if(file.endsWith('.json')){JSON.parse(source);checked.add(file);return}
   new vm.Script(source, {filename:file})
   for (const [,name] of source.matchAll(/require\(['"](\.\.?\/[^'"]+)['"]\)/g))
     check(path.resolve(path.dirname(file),name),[...ancestry,file])

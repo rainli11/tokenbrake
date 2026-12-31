@@ -34,6 +34,40 @@ node cli.cjs scan 14 --share-safe
 
 需要限制后续 Agent 和 Task 调用时，请先看[安装与验证步骤](README.md#install-and-diagnose)。新会话会重置会话额度。单次调用仍可能很贵，已运行的任务、直接 API 调用和拥有 Shell 权限的代理都可能超出控制范围。请在服务商侧设置财务限额。
 
+### 1. 预览安装
+
+把 TokenBrake 放在固定位置，在包含 cli.cjs 的目录中运行。把示例路径换成希望限制的项目目录，避免误装到 TokenBrake 自身。
+
+~~~sh
+node cli.cjs install 2 --project "D:/Projects/MyApp" --dry-run
+~~~
+
+确认配置文件、Node 路径、状态目录、每会话上限和补账事件。预览不会创建账本或改写项目设置。
+
+### 2. 安装并测试
+
+~~~sh
+node cli.cjs install 2 --project "D:/Projects/MyApp"
+node cli.cjs doctor --project "D:/Projects/MyApp" --probe
+~~~
+
+重启 Claude Code，检查 /hooks，在目标项目中完成一次真实委派，再运行以下命令。
+
+~~~sh
+node cli.cjs doctor --project "D:/Projects/MyApp" --live
+node cli.cjs history 7 --json
+~~~
+
+账本不可用时，报告中的放行、拒绝和未匹配次数会标记为未知。JSON 返回 null，CSV 留空。
+
+### 仅在需要停用时卸载
+
+~~~sh
+node cli.cjs uninstall --project "D:/Projects/MyApp"
+~~~
+
+卸载后重启 Claude Code。历史记录会保留。
+
 ## 检查运行状态
 
 在已安装的项目中运行 `node cli.cjs doctor --probe --json`，用临时账本测试当前 CLI 的一次放行和一次拒绝。要检查真实记录，使用 `node cli.cjs doctor --transcript "日志路径.jsonl" --json` 对比最近 24 小时的委派与账本。缺失记录和疑似工具改名需要人工确认。探测成功也无法证明客户端执行了每次拒绝。

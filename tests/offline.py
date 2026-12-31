@@ -16,11 +16,24 @@ try:
     run('scan','--invalid',ok=False)
     for cmd in ['scan','replay']:
         result = run(cmd,str(app.parent/'sample.jsonl'),'--all','--json')
-        assert json.loads(result.stdout)['requests']==5
+        data=json.loads(result.stdout)
+        assert data['requests']==5 and data['historyUnavailable']
+        assert all(r['unmatched'] is None for r in data['rows'])
+    run('install','2','--project',tmp,'--dry-run',ok=False)
+    run('scan','14','--all',ok=False)
+    run('scan','--demo','--share-safe','--names',ok=False)
     assert ledger.read_bytes()==b'broken database'*50
     ledger.unlink()
     major=int(subprocess.check_output(['node','-p','process.versions.node.split(".")[0]']))
+    run('install','2','--project',tmp,'--dry-run',ok=major>=22)
+    assert not ledger.exists() and not (home/'.claude').exists()
     if major>=22:
+        config=home/'.claude'/'settings.local.json'
+        config.parent.mkdir()
+        config.write_text('{"disableAllHooks":true}')
+        run('install','2','--project',tmp,ok=False)
+        assert not ledger.exists() and json.loads(config.read_text())=={'disableAllHooks':True}
+        config.unlink()
         e=dict(session_id='s',tool_name='Agent',tool_use_id='1')
         r=run('hook','1',payload=e)
         assert not r.stderr and not r.stdout, r.stderr

@@ -65,6 +65,8 @@ function plan(raw, file, action, limit) {
   const settings = parse(raw, file),
     next = [],
     removed = []
+  if (action === 'install' && settings.disableAllHooks)
+    throw Error(file + ': disableAllHooks is enabled. Review this setting before installation.')
   settings.hooks ??= {}
   for (const name of samples) {
     const entries = settings.hooks[name] ?? []
@@ -119,7 +121,16 @@ function summary(raw, file) {
       ? e.hooks.filter(owned).map((h) => h.command.match(/ hook (\d+) /)[1])
       : [],
   )
-  return 'cap: ' + (caps.join(', ') || 'none')
+  const active = samples.filter(
+    (name) =>
+      Array.isArray(obj.hooks?.[name]) &&
+      obj.hooks[name].some(
+        (e) =>
+          Array.isArray(e?.hooks) &&
+          e.hooks.some((h) => h?.command?.endsWith?.(' meter --tokenbrake-v2')),
+      ),
+  )
+  return 'cap: ' + (caps.join(', ') || 'none') + ' | samplers: ' + (active.join(', ') || 'none')
 }
 function edit(action, limit, project, dry, selection) {
   const file = locate(project),
@@ -152,6 +163,17 @@ function edit(action, limit, project, dry, selection) {
       : plan(raw, file, 'uninstall')
     console.log('Selected', id)
   } else output = plan(raw, file, action, limit)
+  if (action === 'install')
+    console.log(
+      'Node',
+      process.versions.node,
+      '| Runtime',
+      process.execPath,
+      '| CLI',
+      cli,
+      '| State',
+      home,
+    )
   if (output === raw) return console.log('No changes:', file)
   console.log(file, '\n- ' + summary(raw, file) + '\n+ ' + summary(output, file))
   if (dry) return

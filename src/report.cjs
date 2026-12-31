@@ -1,6 +1,6 @@
 const fs = require('node:fs'),
   path = require('node:path')
-function redact({ rows, limit, failed }) {
+function redact({ rows, limit, failed, historyUnavailable }) {
   const safe = rows.map(({ calls, over, admitted, denied, unmatched, delegationRepeats }) => ({
     calls,
     over,
@@ -12,6 +12,7 @@ function redact({ rows, limit, failed }) {
   safe.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
   return {
     shared: true,
+    historyUnavailable: !!historyUnavailable,
     limit,
     failed,
     rows: safe.map((r, i) => ({
@@ -25,6 +26,7 @@ function redact({ rows, limit, failed }) {
 }
 function sharedReport(data) {
   const columns = ['id', 'calls', 'over', 'admitted', 'denied', 'unmatched', 'delegationRepeats']
+  if (data.historyUnavailable) columns.splice(3, 3)
   const cells = [columns, ...data.rows.map((r) => columns.map((c) => r[c]))]
   const csv = cells.map((row) => row.join(',')).join('\r\n')
   const table = cells
@@ -40,7 +42,7 @@ function sharedReport(data) {
     data.limit +
     ' per session. Failed scans: ' +
     data.failed +
-    '.</p>' +
+    (data.historyUnavailable ? '. Hook history unavailable. Matching omitted.</p>' : '.</p>') +
     '<a download="delegations.csv" href="data:text/csv;charset=utf-8,' +
     encodeURIComponent(csv) +
     '">Download CSV</a><table>' +

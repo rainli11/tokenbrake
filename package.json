@@ -1,6 +1,6 @@
 {
   "name": "tokenbrake",
-  "version": "0.7.3-alpha.1",
+  "version": "0.7.4-alpha.1",
   "description": "Audit Claude Code logs locally and cap delegation per session",
   "license": "MIT",
   "bin": {
@@ -16,6 +16,7 @@
     "example.jsonl",
     "sample.jsonl",
     "limits.example.json",
+    "README.zh-CN.md",
     "dashboard.png"
   ],
   "scripts": {
