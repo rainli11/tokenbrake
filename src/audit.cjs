@@ -237,6 +237,7 @@ async function audit(source, options = {}) {
       demo,
       limit,
       ...stats,
+      fingerprintUnavailable: require('./records.cjs').fingerprintUnavailable(),
     }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })

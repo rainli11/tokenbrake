@@ -16,12 +16,29 @@ function canonical(v) {
   )
 }
 const crypto = require('node:crypto')
+const fingerprintFile = path.join(home, 'fingerprint.key')
 let secret
+let unavailable = false
+function rotateFingerprint() {
+  mkdir(home)
+  const old = fs.lstatSync(fingerprintFile, { throwIfNoEntry: false })
+  if (old && !old.isFile()) throw Error('Refusing to replace non-regular fingerprint key')
+  const temp = fingerprintFile + '.' + crypto.randomUUID()
+  fs.writeFileSync(temp, crypto.randomBytes(32), { flag: 'wx', mode: 0o600 })
+  try {
+    fs.renameSync(temp, fingerprintFile)
+  } finally {
+    fs.rmSync(temp, { force: true })
+  }
+  secret = undefined
+  unavailable = false
+}
 function fingerprint(input) {
+  if (unavailable) return null
   if (!secret) {
     try {
       mkdir(home)
-      const file = path.join(home, 'fingerprint.key')
+      const file = fingerprintFile
       if (!fs.existsSync(file)) {
         try {
           fs.writeFileSync(file, crypto.randomBytes(32), { flag: 'wx', mode: 0o600 })
@@ -29,8 +46,19 @@ function fingerprint(input) {
           if (e.code !== 'EEXIST') throw e
         }
       }
+      const stat = fs.lstatSync(file)
+      if (!stat.isFile() || stat.size !== 32) {
+        unavailable = true
+        console.error('Duplicate analysis unavailable. Run fingerprint --rotate to regenerate the local key.')
+        return null
+      }
       secret = fs.readFileSync(file)
-      if (secret.length !== 32) throw Error('Invalid fingerprint key')
+      if (secret.length !== 32) {
+        secret = undefined
+        unavailable = true
+        console.error('Fingerprint key changed while reading. Retry or run fingerprint --rotate.')
+        return null
+      }
     } catch (e) {
       if (!['EACCES', 'EROFS', 'EPERM'].includes(e.code)) throw e
       secret = crypto.randomBytes(32)
@@ -134,9 +162,9 @@ async function checkCache(dest, header) {
 async function* records(file, { cache, names }, stats) {
   const st = fs.statSync(file)
   const dest = path.join(home, 'cache-v3', key(file) + '.cache')
-  const header =
-    schema + ':' + st.size + ':' + st.mtimeMs + ':' + (cache && !names ? fingerprint('schema') : '')
-  const enabled = cache && !names
+  const cacheKey = cache && !names ? fingerprint('schema') : null
+  const header = schema + ':' + st.size + ':' + st.mtimeMs + ':' + (cacheKey || '')
+  const enabled = Boolean(cacheKey)
   if (enabled && fs.existsSync(dest)) {
     let valid = false
     try {
@@ -218,4 +246,4 @@ async function* records(file, { cache, names }, stats) {
     if (tmp) fs.rmSync(tmp, { force: true })
   }
 }
-module.exports = { normalize, records, canonical }
+module.exports = { normalize, records, canonical, rotateFingerprint, fingerprintUnavailable: () => unavailable }

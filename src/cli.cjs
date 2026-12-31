@@ -10,6 +10,7 @@ const help = `TokenBrake • Agent/Task limits and optional observed-usage cutof
   scan [path | --desktop | --demo] [days] [--all] [--cap N] [--names] [--cache] [--follow-symlinks]
   replay <path> [cap] [--days N | --all]
   install [cap] | uninstall | restore (--original | --id FILE) | backups [--project DIR] [--dry-run]
+  fingerprint --rotate
   bootstrap <file.jsonl> [--rescan] | doctor [--probe] [--transcript FILE] [--metering] [--project DIR] [--live] [--repair] | config [cap] | status | grant <session> <1-99>
   migrate [--apply] | gc [days] [--dry-run | --apply] [--reports] [--snapshots] | limits | history [days] | clean [days] [--apply] | demo | version | help
 Add --json for machine output or scan --share-safe for redacted reports.\nDefault cap 2 (1–99), window 30 days. Use --all for undated logs.`
@@ -39,6 +40,7 @@ module.exports = async function main(cmd, args) {
     restore: ['--project', '--dry-run', '--id', '--original'],
     backups: ['--project'],
     bootstrap: ['--rescan'],
+    fingerprint: ['--rotate'],
     doctor: ['--probe', '--transcript', '--metering', '--project', '--repair', '--live'],
     clean: ['--apply'],
     gc: ['--apply', '--dry-run', '--reports', '--snapshots'],
@@ -105,6 +107,11 @@ module.exports = async function main(cmd, args) {
     throw Error(help)
   if (cmd === 'version' || cmd === '--version' || cmd === '-v')
     return emit({ version: require('../package.json').version, node: process.versions.node })
+  if (cmd === 'fingerprint') {
+    if (!opt['--rotate']) throw Error('Use fingerprint --rotate to replace the local duplicate-analysis key.')
+    require('./records.cjs').rotateFingerprint()
+    return emit({ rotated: true, message: 'Old fingerprint caches will be rebuilt when scanned.' })
+  }
   if (cmd === 'scan' || cmd === 'replay') {
     if (opt['--days'] && cmd === 'scan' && value !== undefined)
       throw Error('Specify the window only once')

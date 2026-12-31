@@ -110,3 +110,17 @@ test('metering preview estimates cold backlog without writing and recognizes boo
     fs.writeFileSync(budget.file, previous)
   }
 })
+test('invalid fingerprint preserves usage and explicit rotation restores duplicate analysis', () => {
+  const records = require('../src/records.cjs')
+  const file = path.join(home, 'fingerprint.key')
+  records.rotateFingerprint()
+  fs.writeFileSync(file, 'bad')
+  const row = {type:'assistant', sessionId:'test', timestamp:new Date().toISOString(),
+    message:{id:'m',usage:{input_tokens:42},content:[{type:'tool_use',id:'a',name:'Agent',input:{x:1}}]}}
+  const damaged = records.normalize(row)
+  assert.equal(damaged[4][0], 42)
+  assert.equal(damaged[5][0][2], null)
+  assert.equal(records.fingerprintUnavailable(), true)
+  records.rotateFingerprint()
+  assert.match(records.normalize(row)[5][0][2], /^[a-f0-9]{16}$/)
+})

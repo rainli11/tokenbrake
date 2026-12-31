@@ -179,6 +179,7 @@ function edit(action, limit, project, dry, selection, log = console.log, expecte
     const backup = path.join(folder, stamp + '-' + require('node:crypto').randomUUID() + '.bak')
     fs.writeFileSync(backup, raw ?? '{}', { flag: 'wx', mode: 0o600 })
     log('Backup:', backup)
+    log('Backup contains the full project settings and may include credentials. Keep it private.')
     if (locate(project) !== file || read() !== raw) throw Error('Settings changed. Retry.')
     fs.renameSync(tmp, file)
   } finally {
