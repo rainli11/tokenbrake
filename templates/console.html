@@ -2,48 +2,149 @@
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TokenBrake · 本地管理台</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f5f6f9;color:#1b273c;font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}header{background:#152339;color:white}header div,main{max-width:1170px;margin:auto;padding:0 26px}header div,.flex{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header div{height:68px}header strong{font-size:21px;letter-spacing:-.6px}header span{color:#a7b7d0}header b{color:#85e1ce;font-weight:500}.logo{width:27px;height:23px;transform:skew(-18deg);border-inline:7px solid #56dbc0;background:linear-gradient(90deg,transparent 26%,#56dbc0 26% 74%,transparent 74%)}.push{margin-left:auto}main{padding-block:32px}h1,h2,p{margin:0}h1{font-size:26px}h2{font-size:17px}small,p,.muted{color:#60718a;font-size:13px}button,select,input{font:inherit;color:inherit;accent-color:#087f70}button,select,input[type=number]{border:1px solid #d3dae5;background:white;border-radius:8px;padding:8px 14px}button,select,summary{cursor:pointer}button:hover{border-color:#087f70}button:disabled{opacity:.5;cursor:default}.primary{background:#087869;color:white;border-color:#087869}.danger{color:#a53327}section,article,aside,dialog{background:white;border:1px solid #e0e5ed;border-radius:15px;padding:22px;box-shadow:0 3px 6px #24395404;min-width:0}.cards,.grid{display:grid;gap:16px;margin:19px 0}.cards{grid-template-columns:repeat(4,1fr)}.grid{grid-template-columns:minmax(0,1.8fr) minmax(300px,1fr)}article strong{display:block;font-size:30px;letter-spacing:-.7px;margin:6px 0}article:first-child{background:#e1f5ef;border-color:#caebe2;color:#086352}#chart{display:flex;gap:5px;align-items:end;height:168px;border-bottom:1px solid #c8d1e1;background:repeating-linear-gradient(to top,#e7ebf1 0 1px,transparent 1px 42px);margin:22px 0 8px}.bar{padding:0;background:#64c2b0;border-radius:5px 5px 0 0;flex:1;min-width:0;max-width:85px;border:none;min-height:4px}.bar:hover,.bar:focus,.chosen{background:#087869}.alert{background:#ee9b51}.legend{font-size:12px;color:#99520e}#point{padding-top:12px;color:#087869;font-weight:600}#path,dialog p{overflow-wrap:anywhere}#path{margin:8px 0 15px}input[type=range]{width:100%;margin:14px 0}input[type=number]{width:79px;text-align:center;font-weight:bold}#impact{padding:10px 0;color:#945018}#badge{background:#eef2f7;color:#37506a;font-size:12px;padding:4px 10px;border-radius:9px}.actions{margin:10px 0}.actions button{flex:1}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;margin:14px 0}td,th{padding:12px;border-bottom:1px solid #ecf0f4}th{font-weight:500;background:#f6f8fb;color:#556782}td:first-child,th:first-child{text-align:left}summary{color:#166d66;font:14px monospace}td p{margin-top:7px;white-space:normal;max-width:340px}#notice:not(:empty),#error:not(:empty){background:#fff2de;padding:12px;margin-top:12px;color:#814000;border-radius:9px;overflow-wrap:anywhere}dialog{max-width:min(480px,92vw)}dialog::backdrop{background:#13213580}dialog p{margin:12px 0}footer{padding:16px 0;color:#60718a;font-size:12px} [hidden]{display:none!important}
-@media(max-width:790px){.grid{grid-template-columns:1fr}.cards{grid-template-columns:1fr 1fr}.cards,.grid{gap:10px}article,section,aside{padding:15px}article strong{font-size:23px}header div,main{padding-inline:14px}header span{display:none}h1{font-size:21px}header strong{font-size:18px}}
-nav{display:flex;gap:4px;margin-bottom:22px;padding:4px;background:#e7edf2;width:fit-content;border-radius:11px}nav button{background:none;border:none;color:#586680}nav [aria-pressed=true]{background:white;font-weight:600;color:#09685e;box-shadow:0 1px 5px #14304014}
-#budgetPanel{padding:26px}#quotaFields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:22px 0 14px}
-#budgetPanel input:not([hidden]){display:block;width:100%;text-align:left;border-radius:8px;padding:10px 12px;border:1px solid #cfd9e2;margin:6px 0;font:inherit;min-width:0}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--ink:#17232b;--muted:#586971;--rule:#dce2e4;--accent:#007562}
+body{margin:0;background:#fbfcfa;color:var(--ink);font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+header{border-bottom:1px solid var(--rule)}
+header div,main{width:min(1160px,92%);margin:auto}
+header div,.flex,nav,#insight{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header div{min-height:66px}
+header strong{font-size:20px;letter-spacing:-.7px}
+.logo{width:21px;height:19px;border-inline:5px solid var(--accent);transform:skew(-17deg);display:grid;justify-items:center}
+.logo:after{content:'';width:5px;background:var(--accent)}
+.push,#showFocus{margin-left:auto}
+button,input,select{font:inherit;color:inherit;accent-color:var(--accent)}
+button,select,input[type=number]{background:transparent;border:1px solid #cdd6d7;border-radius:5px;padding:6px 11px}
+button,summary,select{cursor:pointer}
+button:hover,select:hover{color:var(--accent);border-color:var(--accent)}
+button:disabled{opacity:.4;cursor:default}
+nav{margin-left:32px;gap:22px}
+nav button,#lang,#showFocus{border:0;color:var(--muted);padding:6px 0;border-radius:0}
+nav button{height:66px;border-bottom:2px solid transparent}
+nav [aria-pressed=true],#showFocus{font-weight:650;color:var(--accent);border-color:var(--accent)}
+#lang{border-left:1px solid var(--rule);padding:0 0 0 16px}
+main{padding:34px 0}
+h1,h2,p{margin:0}
+h1,h2{font-size:18px;letter-spacing:-.3px}
+small,p,.muted,#mode,#scope,#trend,#badge,footer{font-size:13px;color:var(--muted)}
+section,aside,.plot,.totals{min-width:0}
+.spread{display:grid;grid-template-columns:minmax(0,2.55fr) minmax(260px,1fr);gap:5%;margin:20px 0 30px}
+.totals,aside{border-left:1px solid var(--rule);padding-left:10%}
+#hero{font-size:clamp(40px,5vw,64px);font-weight:590;line-height:1.1;letter-spacing:-.055em}
+#metric{border:0;font-weight:550;color:var(--muted);padding:4px}
+#chart{display:flex;gap:clamp(1px,.38vw,6px);align-items:end;height:174px;border-bottom:1px solid var(--rule);margin:34px 0 7px;position:relative}
+#chart:before{content:'';position:absolute;inset:25% 0;border-block:1px dashed var(--rule);pointer-events:none}
+.bar{position:relative;flex:1;min-width:0;padding:0;min-height:2px;border-radius:2px 2px 0 0;border:0;background:#a6cbc2}
+.bar.alert{border-top:3px solid var(--ink)}
+.bar:hover,.bar:focus,.bar.chosen{background:var(--accent)}
+.bar.sparse:after,.bar.sparse:before{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px}
+.bar.sparse:after{content:attr(data-date);top:calc(100% + 7px);color:var(--muted)}
+.bar.sparse:before{content:attr(data-value);bottom:calc(100% + 5px);color:var(--ink);font-weight:600}
+#point{margin-top:32px;font-weight:650;color:var(--accent)}
+#trend{margin-top:3px}
+.totals{display:flex;flex-direction:column;justify-content:center}
+.totals>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.totals strong{font-size:26px;letter-spacing:-1px}
+.totals small{margin-top:3px}
+.totals>div:not(:first-child){border-top:1px solid var(--rule);padding-top:16px;margin-top:21px}
+#ratio{width:100%;height:5px;border:none;margin:10px 0 0;background:var(--rule)}
+#ratio::-webkit-progress-bar{background:var(--rule)}
+#ratio::-webkit-progress-value{background:var(--accent)}
+#insight{padding:13px 0;border-block:1px solid var(--rule)}
+#recommendation{color:var(--muted);font-size:13px}
+#showFocus{border-bottom:1px solid;padding:2px 0}
+.lower{margin-top:32px}
+#path,#status,dialog p,#healthData{overflow-wrap:anywhere}
+#path:not(:empty),.actions,.intro{margin-top:9px}
+aside label{font-size:13px}
+aside>.flex:not(:first-child){margin-top:16px}
+#cap{width:72px;font-weight:650;text-align:center}
+#slider{width:100%;margin:12px 0}
+#capBars{position:relative;margin:6px 0 15px}
+#capBars:not(:empty):after{content:'';position:absolute;left:var(--cap);top:-3px;bottom:-3px;border-left:1px dashed var(--ink)}
+#capBars div{display:flex;height:7px;margin:5px 0}
+#capBars i{background:#c7d2d3}
+#capBars i+i,.primary{background:var(--accent)}
+.primary,.primary:hover{color:white;border-color:var(--accent)}
+#impact{font-weight:600;margin-bottom:4px}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;margin:16px 0}
+td,th{padding:12px 8px;border-bottom:1px solid var(--rule)}
+td:first-child,th:first-child{text-align:left;padding-left:0}
+th{color:var(--muted);font-weight:500;font-size:13px}
+summary{color:var(--accent);font:13px monospace}
+td p{max-width:235px;white-space:normal;margin-top:8px}
+footer{border-top:1px solid var(--rule);padding:18px 0;font-size:12px}
+#monitor{padding-bottom:18px;border-bottom:1px solid var(--rule);margin-bottom:30px}
+#notice:not(:empty),#error:not(:empty){margin-top:10px;overflow-wrap:anywhere}
+#notice,#error,.danger,#monitor[data-level="3"]{color:#a13922}
+dialog{max-width:min(480px,92vw);border:1px solid var(--rule);border-radius:6px;padding:24px;color:var(--ink)}
+dialog::backdrop{background:#17232b70}dialog p{margin:12px 0}
+#budgetPanel{padding:0}#quotaFields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:22px 0 14px}
+#budgetPanel input:not([hidden]){display:block;width:100%;text-align:left;border-radius:5px;padding:10px 12px;border:1px solid #cfd9e2;margin:6px 0;font:inherit;min-width:0}
 #budgetPanel label{font-size:13px;font-weight:600;min-width:0}#budgetPanel small{font-weight:400}
 .rate{display:grid;grid-template-columns:2fr repeat(4,1fr) auto;align-items:end;gap:12px;margin:16px 0}
 .rate button{margin-bottom:6px}.intro{margin-top:8px}hr{border:none;border-top:1px solid #e5e9ef;margin:24px 0}.budgetActions{margin-top:18px}
-#changes{max-height:45vh;overflow:auto;overflow-wrap:anywhere}#changes div,#limitMsg:not(:empty){padding:10px 14px;background:#eaf4f3;border-radius:8px;margin:10px 0}
+#changes{max-height:45vh;overflow:auto;overflow-wrap:anywhere}#changes div,#limitMsg:not(:empty){padding:10px 14px;background:#eaf4f3;border-radius:5px;margin:10px 0}
 @media(max-width:790px){#quotaFields,.rate{grid-template-columns:1fr 1fr;gap:10px}.rate label:first-child{grid-column:1/-1}.rate{padding:10px 0;border-bottom:1px solid #ddd}#budgetPanel{padding:16px}}
-#monitor{margin:0 0 20px;padding:14px 18px;border-left:4px solid #087869}#monitor[data-level="1"],#monitor[data-level="2"]{border-left-color:#c66616;background:#fff8ed}#monitor[data-level="3"]{border-left-color:#be352a;background:#fff2ef}#healthData{overflow-wrap:anywhere}#lang{background:#273953;border-color:#597087;color:white;font-size:13px;padding:5px 10px}#mode{font-size:12px}@media(max-width:520px){header div{gap:7px}#mode{font-size:10px}.logo{display:none}header strong{font-size:16px}#quotaFields{grid-template-columns:1fr}.rate{grid-template-columns:repeat(2,minmax(0,1fr))}nav button{padding:8px}}
-[hidden]{display:none!important}
-#insight{display:flex;gap:18px;align-items:center;padding:17px 21px;margin:16px 0 18px;background:#e2f3ef;border:1px solid #b5ded4;border-radius:14px;color:#134a44}
-#insight b{font-size:16px;display:block}#insight p{margin:3px 0;color:#33605c}
-#insight button{margin-left:auto;white-space:nowrap}#insight .dot{font-size:22px;font-weight:700;color:#087869}
-@media(max-width:700px){#insight{flex-wrap:wrap;gap:5px}#insight .dot{display:none}}
+
+@media(max-width:900px){
+.spread{grid-template-columns:1fr;gap:24px}
+.totals,aside{padding:0;border:0}
+.totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:14px}
+.totals>div:not(:first-child),.totals>div{display:block;margin:0;padding:0;border:0;grid-row:1}
+.totals strong{display:block;font-size:21px}
+.totals small,#ratio{grid-row:2;font-size:11px}
+nav{margin-left:8px}
+}
+@media(max-width:650px){
+header div{padding:14px 0 0;gap:8px}
+header div:has(nav[hidden]){padding-bottom:14px}
+nav{order:5;width:100%;margin:0}
+nav button{height:42px}
+main{padding-top:21px}
+header strong{font-size:17px}
+#mode,#lang,.totals>div,select,button{font-size:12px}
+#insight{gap:7px}
+#showFocus{margin:0}
+.bar.sparse:before{display:none}
+.bar.sparse:after{font-size:10px}
+#chart{height:132px;margin-top:18px}
+#hero{font-size:38px}
+}
 </style>
-<header><div><i class="logo"></i><strong>TokenBrake</strong><span> /　Claude Code 管理台</span><b class="push" id="mode">本机连接中</b><button id="lang">English</button></div></header>
-<main><section id="monitor"><div class="flex"><b id="healthTitle" role="status">读取预算中…</b><small id="checked" class="push"></small><select id="interval" aria-label="账本刷新频率"><option value="0">手动更新</option><option value="10">每 10 秒</option><option value="30">每 30 秒</option><option value="60">每 60 秒</option></select><button id="refreshLedger">更新账本</button></div><p id="healthData"></p></section><nav aria-label="功能"><button id="overviewTab" aria-pressed="true">用量概览</button><button id="budgetTab" aria-pressed="false">每日预算与价格</button></nav><div id="overview">
-<div class="flex"><h1>委派与用量</h1><small id="guardrail"></small><select class="push" id="days" aria-label="扫描范围"><option value="7">近 7 天</option><option value="14">近 14 天</option><option value="30" selected>近 30 天</option><option value="90">近 90 天</option></select><button id="stopScan" hidden>取消扫描 / Cancel</button><button id="reload">重新扫描</button></div>
-<p id="scope"></p><div role="alert" id="error"></div><div role="status" id="notice"></div>
-<div class="cards">
-<article>子代理调用<strong id="calls">—</strong><small id="sessions">Agent / Task</small></article>
-<article>重复委派<strong id="repeat">—</strong><small>同会话内参数完全一致</small></article>
-<article>原始 Token 量<strong id="tokens">—</strong><small>含缓存读取和写入</small></article>
-<article>估算费用<strong id="usd">—</strong><small id="price">按模型单价估算</small></article>
-</div>
-<div id="insight" hidden><span class="dot" aria-hidden="true">↗</span><div><b id="focusTitle"></b><p id="recommendation"></p></div><button id="showFocus"></button></div>
-<div class="grid">
-<section><div class="flex"><h2>每日用量</h2><select id="metric" class="push" aria-label="趋势指标"><option value="tokens">Token 数</option><option value="estimatedUSD">估算费用 · USD</option></select></div>
-<div id="chart"></div><div class="flex muted"><span id="start"></span><span class="push" id="end"></span></div>
-<div id="point" aria-live="polite"></div><p id="trend">选择柱形查看当天数据，仅展示有记录的日期。</p></section>
-<aside><div class="flex"><h2 id="capTitle">项目委派上限</h2><span id="badge" class="push">未读取</span></div><p id="path"></p>
-<div class="flex"><label for="cap">每会话最多调用</label><input class="push" id="cap" type="number" min="1" max="99" value="2"> 次</div>
-<input id="slider" type="range" aria-label="模拟每会话上限" min="1" max="99" value="2">
-<div id="impact"></div><p>模拟仅计算当前窗口，不含加额和更早的调用。调整滑块不会写入配置。</p>
-<div class="flex actions"><button id="install" class="primary">预览安装</button><button class="danger" id="remove">预览卸载</button></div>
-<p id="status" role="status"></p></aside></div>
+<header><div><i class="logo"></i><strong>TokenBrake</strong><nav aria-label="功能"><button id="overviewTab" aria-pressed="true">用量概览</button><button id="budgetTab" aria-pressed="false">每日预算与价格</button></nav><b class="push" id="mode">本机连接中</b><button id="lang">English</button></div></header>
+<main><div id="overview">
+<div class="flex toolbar"><h1>用量合计</h1><span id="scope"></span><select class="push" id="days" aria-label="扫描范围"><option value="7">近 7 天</option><option value="14">近 14 天</option><option value="30" selected>近 30 天</option><option value="90">近 90 天</option></select><button id="stopScan" hidden>取消扫描 / Cancel</button><button id="reload">重新扫描</button></div>
+<div role="alert" id="error"></div><div role="status" id="notice"></div>
+<div class="spread">
+<section class="plot">
+<div class="flex"><strong id="hero">—</strong><select id="metric" aria-label="趋势指标"><option value="tokens">Token 数</option><option value="estimatedUSD">估算费用 · USD</option></select></div>
+<div id="chart"></div>
+<div class="flex muted"><span id="start"></span><span class="push" id="end"></span></div>
+<div id="point" aria-live="polite"></div><p id="trend"></p>
+</section>
+<div class="totals">
+<div><span>子代理调用</span><strong id="calls">—</strong></div>
+<small id="sessions"></small>
+<div><span>重复委派</span><strong id="repeat">—</strong></div>
+<progress id="ratio" max="1" value="0"></progress>
+<div><span id="altMetric">估算费用</span><strong id="altValue">—</strong></div>
+<small id="price"></small>
+<span hidden id="tokens"></span><span hidden id="usd"></span>
+</div></div>
+<div id="insight" hidden><b id="focusTitle"></b><span id="recommendation"></span><button id="showFocus"></button></div>
+<div class="spread lower">
 <section><div class="flex"><h2>会话明细</h2><label class="push"><input id="filter" type="checkbox"> 只看模拟超限</label></div>
 <div class="scroll"><table><thead><tr><th>会话 · 点击展开</th><th>委派</th><th>重复</th><th>Token 量</th><th>估算费用</th><th>模拟超限</th></tr></thead><tbody id="rows"></tbody></table></div>
 <div class="flex"><small id="count"></small><button id="prev" class="push">上一页</button><button id="next">下一页</button></div></section>
-</div><section id="budgetPanel" hidden>
+<aside><div class="flex"><h2 id="capTitle">项目委派上限</h2><span id="badge" class="push">未读取</span></div><p id="path"></p>
+<div class="flex"><label for="cap">每会话最多调用</label><input class="push" id="cap" type="number" min="1" max="99" value="2"> 次</div>
+<input id="slider" type="range" aria-label="模拟每会话上限" min="1" max="99" value="2">
+<div id="capBars" role="img"></div><div id="impact"></div><p>只模拟当前时段，不含加额。</p>
+<div class="flex actions"><button id="install" class="primary">预览安装</button><button class="danger" id="remove">预览卸载</button></div>
+<p id="status" role="status"></p></aside></div></div><section id="budgetPanel" hidden><section id="monitor"><div class="flex"><b id="healthTitle" role="status">读取预算中…</b><small id="checked" class="push"></small><select id="interval" aria-label="账本刷新频率"><option value="0">手动更新</option><option value="10">每 10 秒</option><option value="30">每 30 秒</option><option value="60">每 60 秒</option></select><button id="refreshLedger">更新账本</button></div><p id="healthData"></p></section>
 <div class="flex"><h2>每日预算</h2><span id="resetTime" class="muted"></span><button id="readLimits" class="push">重新读取</button></div>
 <p class="intro">这些规则作用于同一状态目录下的所有已安装项目。每项目上限分别计数。留空即关闭该规则。</p>
 <div id="quotaFields"></div>
@@ -96,7 +197,7 @@ const translations={
   "含缓存读取和写入": "Includes cache reads and writes",
   "估算费用": "Estimated cost",
   "按模型单价估算": "Based on model rates",
-  "每日用量": "Daily usage",
+  "用量合计": "Total usage",
   "Token 数": "Tokens",
   "估算费用 · USD": "Estimated USD",
   "选择柱形查看当天数据，仅展示有记录的日期。": "Select a bar for daily details. Only recorded days are shown.",
@@ -104,7 +205,7 @@ const translations={
   "未读取": "Loading",
   "每会话最多调用": "Calls per session",
   "次": "calls",
-  "模拟仅计算当前窗口，不含加额和更早的调用。调整滑块不会写入配置。": "Simulation covers this window only and excludes grants and earlier calls. The slider does not change settings.",
+  "只模拟当前时段，不含加额。": "Selected period only. Excludes grants.",
   "预览安装": "Preview install",
   "预览卸载": "Preview removal",
   "会话明细": "Session details",
@@ -194,17 +295,13 @@ function failure(e){
  text('error',e.message==='Failed to fetch'?tr("管理台已断开，请检查终端。","Disconnected. Check the terminal."):e.message)}
 function update(info){
  state=info
- text('guardrail',tr('用量参考，不保证账单上限','Local estimates only'))
- if(state.overview){
-   $('monitor').hidden=true
-   document.querySelector('nav').hidden=true
-   text('capTitle',tr('模拟委派上限','Simulate a cap'))
- }
- text('mode',snapshot?tr("●  离线演示","● Offline sample"):state.demo?tr("●  临时演示","● Sandbox"):tr("●  仅本机","● Local only"))
- text('scope',(state.demo?'':(state.sourceLabel||'Claude Code')+' · ')+(state.demo?tr("合成日志 · 示例价格 · 不影响真实项目","Synthetic logs and illustrative rates. Real projects are unaffected."):tr("用量汇总整个日志来源，可能包含多个项目。委派上限只影响指定项目。","Usage covers the full log source, which can include multiple projects. The cap applies to the selected project only.")))
- if(state.overview)text('scope',state.sourceLabel+tr(' · 全部可用项目 · 本机分析，不安装 Hook',' · All available projects · Local analysis only'))
- text('path',state.overview?tr('仅试算。要配置项目，请在启动器停止服务后选择“项目”。','Simulation only. Stop the service and choose Project to configure hooks.'):state.demo?tr('演示项目','Sample project'):state.project)
- text('badge',state.disabled?tr("已禁用","Disabled"):state.duplicate?tr("重复配置","Duplicate hooks"):state.limit?tr("已配置 ","Configured: ")+state.limit+tr(" 次"," calls"):tr("未安装","Not installed"))
+ if(state.overview) document.querySelector('nav').hidden=true
+ text('mode',snapshot?tr('离线样例','Offline sample'):state.demo?tr('临时演示','Sandbox'):tr('仅本机','Local only'))
+ text('scope',state.demo?tr('合成数据','Synthetic data'):state.sourceLabel)
+ text('capTitle',state.overview||snapshot?tr('模拟委派上限','Simulate a cap'):tr('项目委派上限','Project cap'))
+ text('path',state.overview||snapshot?'':state.demo?tr('演示项目','Sample project'):state.project)
+ $('badge').hidden=!!snapshot||!!state.overview
+ text('badge',state.disabled?tr('已禁用','Disabled'):state.duplicate?tr('重复配置','Duplicate hooks'):state.limit?tr('已配置 ','Configured: ')+state.limit:tr('未安装','Not installed'))
  $('install').disabled=state.disabled
  $('install').textContent=state.limit?tr("预览修改","Preview update"):tr("预览安装","Preview install")
  $('remove').hidden=!state.limit
@@ -212,10 +309,14 @@ function update(info){
  $('reload').hidden=!!snapshot
  document.querySelector('.actions').hidden=!!snapshot||!!state.overview
  $('slider').value=$('cap').value=state.limit||2
- if(snapshot)text('status',tr("离线样例仅供模拟。运行 node cli.cjs ui --demo 可试用安装和卸载。","Offline simulation only. Run node cli.cjs ui --demo to test installation and removal."))
+
 }
 function chart(){
  const metric=$('metric').value
+ const tokens=metric==='tokens'
+ text('hero',$(tokens?'tokens':'usd').textContent)
+ text('altMetric',tokens?tr('估算费用','Estimated cost'):tr('原始 Token 量','Raw tokens'))
+ text('altValue',$(tokens?'usd':'tokens').textContent)
  const dates=Object.keys(data.daily).filter(d=>d!=='undated').sort()
  const values=dates.map(d=>data.daily[d][metric])
  const maximum=Math.max(1e-12,...values)
@@ -226,8 +327,11 @@ function chart(){
  dates.forEach((day,i)=>{
   const b=document.createElement('button')
   const label=day+'　'+(metric==='tokens'?fmt(values[i])+' tokens':money(values[i]))
-  b.className='bar'+(data.alerts.includes(day)?' alert':'')
+  b.className='bar'+(tokens&&data.alerts.includes(day)?' alert':'')
   b.style.height=100*values[i]/maximum+'%'
+  b.dataset.value=metric==='tokens'?fmt(values[i]):money(values[i])
+  b.dataset.date=day.slice(5)
+  if(dates.length<9)b.classList.add('sparse')
   b.title=label
   b.setAttribute('aria-label',label)
   b.onclick=b.onfocus=b.onmouseenter=()=>{
@@ -236,19 +340,36 @@ function chart(){
    text('point',label)
   }
   area.append(b)
-  if(i===dates.length-1)b.onclick()
+  if(i===values.indexOf(Math.max(...values)))b.onclick()
  })
- text('trend',data.alerts.length?tr("用量异常提醒 · ","Usage alert · ")+data.alerts.join('、')+tr(" 的 Token 量超过近期活跃日均值两倍。"," exceeded twice the recent active-day average."):tr("仅展示有记录的日期。选择柱形查看当天数据。","Select a bar for details. Only recorded days are shown."))
+ text('trend',data.alerts.length&&tokens?tr('标线：超过近期活跃日均值两倍','Marked days exceeded twice the recent average'):tr('仅显示有记录的日期','Active days only'))
+ $('start').hidden=$('end').hidden=dates.length<9
 }
 function table(){
  const n=Number($('cap').value)
  const ok=$('cap').checkValidity()&&n>0
  $('install').disabled=!state||state.disabled||!ok
- if(!ok){text('impact',tr("请输入 1 至 99 的整数","Use a whole number from 1 to 99."));$('rows').replaceChildren();text('count','');$('prev').disabled=$('next').disabled=true;return}
+ if(!ok){$('capBars').replaceChildren();text('impact',tr("请输入 1 至 99 的整数","Use a whole number from 1 to 99."));$('rows').replaceChildren();text('count','');$('prev').disabled=$('next').disabled=true;return}
  $('slider').value=n
  if(!data){text('impact',tr("暂无日志可模拟","No data to simulate."));return}
  const over=data.rows.filter(r=>r.calls>n)
  text('impact',over.length+tr(" 个会话合计超出 ",over.length===1?" session over cap by a total of ":" sessions over cap by a total of ")+over.reduce((a,r)=>a+r.calls-n,0)+tr(" 次"," calls"))
+ const bars=$('capBars')
+ bars.setAttribute('aria-label',tr('调用最多的五个会话，绿色表示超出部分','Top five sessions by calls. Green indicates excess.'))
+ bars.replaceChildren()
+ const maxCalls=Math.max(data.rows[0]?.calls||0,n)
+ for(const row of data.rows.slice(0,5)){
+   if(!row.calls)break
+   const line=document.createElement('div')
+   line.title=row.id+' · '+row.calls
+   for(const value of [Math.min(row.calls,n),Math.max(row.calls-n,0)]){
+     const part=document.createElement('i')
+     part.style.width=100*value/maxCalls+'%'
+     line.append(part)
+   }
+   bars.append(line)
+ }
+ bars.style.setProperty('--cap',100*n/maxCalls+'%')
  const list=$('filter').checked?over:data.rows
  const max=Math.max(1,Math.ceil(list.length/20))
  page=Math.min(page,max-1)
@@ -264,7 +385,7 @@ function table(){
   const detail=document.createElement('p')
   detail.textContent=tr("输入 ","Input ")+fmt(r.input)+tr(" · 输出 "," · Output ")+fmt(r.output)+tr(" · 缓存读 "," · Cache read ")+fmt(r.read)+tr(" · 写 "," · Write ")+fmt(r.write)+'。'+(r.admitted==null?tr("无可核对的账本记录。","No ledger evidence."):tr("放行 ","Admitted ")+r.admitted+tr(" · 拒绝 "," · Denied ")+r.denied+tr(" · 未匹配 "," · Unmatched ")+r.unmatched)+' '+r.patterns.map(p=>p.name+' '+p.hash+' × '+p.n).join(' / ')
   box.append(detail);row.insertCell().append(box)
-  for(const v of [r.calls,r.delegationRepeats,fmt(r.total),r.unpriced||!r.messages||!r.total?'—':money(r.estimatedUSD),Math.max(0,r.calls-n)])row.insertCell().textContent=v
+  for(const v of [r.calls,data.fingerprintUnavailable?'—':r.delegationRepeats,fmt(r.total),r.unpriced||!r.messages||!r.total?'—':money(r.estimatedUSD),Math.max(0,r.calls-n)])row.insertCell().textContent=v
  }
 }
 function recommend(){
@@ -285,13 +406,12 @@ function recommend(){
  const repeat=!data.fingerprintUnavailable && repeated.delegationRepeats>0
  const target=repeat?repeated:heavy
  const n=target.delegationRepeats
- const peak=data.alerts.at(-1)
  text('focusTitle',repeat?tr('一个会话中发现 '+n+' 次重复委派',n+' repeat delegations in one session'):tr('用量最高的会话','Highest-volume session'))
- const advice=repeat?tr('展开会话，核对相同参数的调用是否属于必要重试。若反复审查相同内容，可合并审查任务。','Review identical inputs before rerunning the same task. Combine duplicate reviews where possible.'):
+ const advice=repeat?tr('检查是否有可以合并的重试。','Check whether these retries were needed.'):
  target.read>target.total/2?tr('缓存读取占比超过一半。检查长上下文，换任务时考虑开启新会话。','Cache reads account for over half the volume. Consider a fresh session when switching tasks.'):
  tr('查看输入输出明细，优先缩小大文件和长工具结果的范围。','Inspect input and output totals. Narrow large file reads and tool results first.')
- text('recommendation',(peak?peak+tr(' 用量异常。',' usage spike. '):'')+advice)
- text('showFocus',tr('查看会话 ↓','Inspect session ↓'))
+ text('recommendation',advice)
+ text('showFocus',tr('查看会话','Inspect session'))
  $('showFocus').onclick=()=>{
    $('filter').checked=false
    const index=rows.indexOf(target)
@@ -307,7 +427,12 @@ function drawOverview(){
   const sum=k=>data.rows.reduce((t,r)=>t+r[k],0)
   const priced=!data.unpriced&&data.rows.every(r=>r.messages>0&&r.total>0)
   text('calls',fmt(sum('calls')));text('repeat',fmt(sum('delegationRepeats')))
-  text('sessions',data.rows.length+tr(" 个会话 · Agent / Task"," sessions · Agent / Task"))
+  $('ratio').value=sum('delegationRepeats')/Math.max(1,sum('calls'))
+  $('ratio').hidden=data.fingerprintUnavailable||!sum('calls')
+  if(data.fingerprintUnavailable)text('repeat','—')
+  $('ratio').setAttribute('aria-label',tr('重复委派占比','Repeat share'))
+  $('ratio').title=($('ratio').value*100).toFixed(1)+'%'
+  text('sessions',data.rows.length+tr(" 个会话"," sessions"))
   text('tokens',fmt(sum('total')));text('usd',priced?money(sum('estimatedUSD')):tr("未知","Unknown"))
   text('price',data.demo&&priced?tr("演示价格，非实际账单","Sample rates, illustrative only"):priced?tr("按模型单价估算","Estimated from model rates"):tr("缺少价格或用量数据","Missing rates or usage"))
   $('metric').options[1].disabled=!priced
@@ -327,6 +452,7 @@ async function scan(){
  text('error','');text('notice',tr("正在读取本地日志…","Reading local logs…"));text('impact','');$('prev').disabled=$('next').disabled=true
  $('reload').disabled=$('days').disabled=true
  data=null
+ $('ratio').value=0; $('capBars').replaceChildren(); text('hero','—');text('altValue','—')
  $('insight').hidden=true
  $('chart').replaceChildren();$('rows').replaceChildren()
  for(const id of ['calls','repeat','usd','tokens'])text(id,'—')
@@ -423,7 +549,7 @@ function renderLimits(info){
   if(id!=='dailyEstimatedUSD'){input.step='1';input.min='1'}
   const current=info.usage?.[id]
   const hint=document.createElement('small')
-  hint.textContent=current==null?(state?.demo?tr("仅供演示","Sample only"):tr("当天用量未知","Usage unknown")):tr("今日已用 ","Used today: ")+(id==='dailyEstimatedUSD'?money(current):fmt(current))
+  hint.textContent=current==null?(state?.demo?'':tr("当天用量未知","Usage unknown")):tr("今日已用 ","Used today: ")+(id==='dailyEstimatedUSD'?money(current):fmt(current))
   if(current!=null&&info.values[id]){
     const fraction=current/info.values[id]
     hint.textContent+=' · '+(fraction*100).toFixed(1)+'%'
@@ -526,7 +652,7 @@ if(snapshot){
  text('saveLimits',tr("预览试算","Preview simulation"))
  text('applyLimits',tr("确认试算","Apply simulation"))
  text('readLimits',tr("放弃编辑","Discard edits"))
- text('mode',tr("● 离线试算","● Offline sample"))
+ text('mode',tr("离线试算","Offline sample"))
 }
 
 const liveRules=['globalDailyCalls','projectDailyCalls','dailyObservedTokens','dailyEstimatedUSD']
