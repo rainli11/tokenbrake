@@ -62,3 +62,26 @@ jobs:
           binary=$(find .test-client -type f \( -name claude -o -name claude.exe \) -size +10M | head -1)
           test -n "$binary"
           python tests/client.py "$binary"
+
+  windows-portable:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile and test the portable package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $runtime = 'node-v24.15.0-win-x64'
+          Invoke-WebRequest "https://nodejs.org/dist/v24.15.0/$runtime.zip" -OutFile "$runtime.zip"
+          Expand-Archive -LiteralPath "$runtime.zip" -DestinationPath .
+          python windows/build.py "$runtime" portable-build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Expand-Archive -LiteralPath portable-build.zip -DestinationPath portable-verify
+          python tests/portable.py portable-verify/portable-build/app
+          exit $LASTEXITCODE

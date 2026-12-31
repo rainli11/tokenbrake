@@ -48,7 +48,12 @@ function ledgerError(error) {
     code: 'BUSY',
   })
 }
+function supported(version = process.versions.node) {
+  const [major, minor] = version.split('.').map(Number)
+  return (major > 22 || (major === 22 && minor >= 13)) && typeof process.getBuiltinModule === 'function'
+}
 function sqlite() {
+  if (!supported()) return
   // Node 22 emits this warning synchronously during module loading.
   const emit = process.emitWarning
   try {
@@ -170,4 +175,4 @@ function preflight() {
     { readOnly: true },
   )
 }
-module.exports = { preflight, open, write, transaction, legacy, file, DAY, counter, add }
+module.exports = { supported, preflight, open, write, transaction, legacy, file, DAY, counter, add }

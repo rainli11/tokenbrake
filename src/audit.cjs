@@ -179,7 +179,7 @@ async function audit(source, options = {}) {
     let decisions = new Map()
     stats.historyStatus = demo
       ? 'demo'
-      : Number(process.versions.node.split('.')[0]) < 22
+      : !require('./db.cjs').supported()
         ? 'unsupported'
         : !fs.existsSync(require('./db.cjs').file)
           ? 'missing'
