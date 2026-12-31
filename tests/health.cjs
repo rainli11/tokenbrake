@@ -78,6 +78,8 @@ test('backup retention and optional cleanup', () => {
   assert.equal(fs.readdirSync(folder).length, 11)
   assert.ok(fs.existsSync(path.join(folder, '10-aaa.bak')))
   assert.ok(fs.existsSync(report))
+  gc(90, true, false, { '--backups': true })
+  assert.equal(fs.readdirSync(folder).length, 0)
   gc(90, true, false, { '--reports': true, '--snapshots': true })
   assert.ok(!fs.existsSync(report))
   assert.ok(fs.existsSync(path.join(home, 'repair-2.sqlite')))
@@ -119,16 +121,57 @@ test('project aliases share the installed handler project', (t) => {
 test('audit warns about unfamiliar assistant fields on each cached scan', async () => {
   const fixture = path.join(home, 'shape.jsonl')
   const timestamp = new Date().toISOString()
-  fs.writeFileSync(fixture, [
-    {type:'assistant',sessionId:'shape',timestamp,message:{id:'a',usage:{input_tokens:11}}},
-    {type:'assistant',sessionId:'shape',timestamp,message:{id:'b',usage:{tokens_in:99}}},
-    {type:'event',message:{role:'assistant',usage:{tokens_in:22}}},
-  ].map(r=>JSON.stringify(r)).join('\n'))
-  for (let i=0;i<2;i++) {
-    const result = await audit(fixture,{ cache:true })
-    assert.equal(result.shapeGaps,2)
-    assert.equal(result.assistantShapes,3)
-    assert.equal(result.rows[0].input,11)
-    assert.equal(result.cached,0)
+  fs.writeFileSync(
+    fixture,
+    [
+      {
+        type: 'assistant',
+        sessionId: 'shape',
+        timestamp,
+        message: { id: 'a', usage: { input_tokens: 11 } },
+      },
+      {
+        type: 'assistant',
+        sessionId: 'shape',
+        timestamp,
+        message: { id: 'b', usage: { tokens_in: 99 } },
+      },
+      { type: 'event', message: { role: 'assistant', usage: { tokens_in: 22 } } },
+    ]
+      .map((r) => JSON.stringify(r))
+      .join('\n'),
+  )
+  for (let i = 0; i < 2; i++) {
+    const result = await audit(fixture, { cache: true })
+    assert.equal(result.shapeGaps, 2)
+    assert.equal(result.assistantShapes, 3)
+    assert.equal(result.rows[0].input, 11)
+    assert.equal(result.cached, i)
   }
+})
+
+test('probe flags startup failures and checks both outcomes', (t) => {
+  const mock = t.mock.method(require('node:child_process'), 'spawnSync', () => ({
+    status: null,
+    error: { code: 'EPERM' },
+  }))
+  const { probe } = require('../src/evidence.cjs')
+  assert.ok(probe().every((r) => r.error === 'EPERM' && !r.valid))
+  let i = 0
+  mock.mock.mockImplementation(() => ({
+    status: 0,
+    stderr: '',
+    stdout: i++
+      ? JSON.stringify({
+          hookSpecificOutput: {
+            permissionDecision: 'deny',
+            permissionDecisionReason: 'LIMIT_REACHED',
+          },
+        })
+      : '',
+  }))
+  assert.deepEqual(
+    probe().map((r) => r.valid),
+    [true, true],
+  )
 })

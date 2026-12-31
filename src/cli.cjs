@@ -10,9 +10,9 @@ const help = `TokenBrake • Agent/Task limits and optional observed-usage cutof
   scan [path | --desktop | --demo] [days] [--all] [--cap N] [--names] [--cache] [--follow-symlinks]
   replay <path> [cap] [--days N | --all]
   install [cap] | uninstall | restore (--original | --id FILE) | backups [--project DIR] [--dry-run]
-  fingerprint --rotate
+  limits --from candidate.json [--apply] | fingerprint --rotate
   bootstrap <file.jsonl> [--rescan] | doctor [--probe] [--transcript FILE] [--metering] [--project DIR] [--live] [--repair] | config [cap] | status | grant <session> <1-99>
-  migrate [--apply] | gc [days] [--dry-run | --apply] [--reports] [--snapshots] | limits | history [days] | clean [days] [--apply] | demo | version | help
+  migrate [--apply] | gc [days] [--dry-run | --apply] [--reports] [--snapshots] [--backups] | limits | history [days] | clean [days] [--apply] | demo | version | help
 Add --json for machine output or scan --share-safe for redacted reports.\nDefault cap 2 (1–99), window 30 days. Use --all for undated logs.`
 function positive(v) {
   if (!/^[1-9]\d{0,3}$/.test(String(v))) throw Error('Days must be 1–9999')
@@ -40,10 +40,11 @@ module.exports = async function main(cmd, args) {
     restore: ['--project', '--dry-run', '--id', '--original'],
     backups: ['--project'],
     bootstrap: ['--rescan'],
+    limits: ['--from', '--apply'],
     fingerprint: ['--rotate'],
     doctor: ['--probe', '--transcript', '--metering', '--project', '--repair', '--live'],
     clean: ['--apply'],
-    gc: ['--apply', '--dry-run', '--reports', '--snapshots'],
+    gc: ['--apply', '--dry-run', '--reports', '--snapshots', '--backups'],
     migrate: ['--apply', '--dry-run'],
   }
   for (let i = 0; i < args.length; i++) {
@@ -54,7 +55,7 @@ module.exports = async function main(cmd, args) {
     }
     if (!allowed[cmd]?.includes(a)) throw Error('Unexpected option ' + a)
     opt[a] = true
-    if (['--logs', '--transcript', '--days', '--cap', '--project', '--id'].includes(a)) {
+    if (['--from', '--logs', '--transcript', '--days', '--cap', '--project', '--id'].includes(a)) {
       if (!args[++i] || args[i].startsWith('--')) throw Error('Missing value for ' + a)
       opt[a] = args[i]
     }
@@ -108,7 +109,8 @@ module.exports = async function main(cmd, args) {
   if (cmd === 'version' || cmd === '--version' || cmd === '-v')
     return emit({ version: require('../package.json').version, node: process.versions.node })
   if (cmd === 'fingerprint') {
-    if (!opt['--rotate']) throw Error('Use fingerprint --rotate to replace the local duplicate-analysis key.')
+    if (!opt['--rotate'])
+      throw Error('Use fingerprint --rotate to replace the local duplicate-analysis key.')
     require('./records.cjs').rotateFingerprint()
     return emit({ rotated: true, message: 'Old fingerprint caches will be rebuilt when scanned.' })
   }
@@ -224,6 +226,9 @@ module.exports = async function main(cmd, args) {
   if (cmd === 'clean' || cmd === 'gc')
     return emit(maintenance.gc(positive(arg ?? 90), !!opt['--apply'], cmd === 'clean', opt))
   if (cmd === 'limits') {
+    if (opt['--from'])
+      return emit(require('./limits-editor.cjs').importRules(opt['--from'], !!opt['--apply']))
+    if (opt['--apply']) throw Error('Specify --from candidate.json')
     const budget = require('./budget.cjs')
     return emit({ file: budget.file, limits: budget.load() })
   }
@@ -261,9 +266,14 @@ module.exports = async function main(cmd, args) {
             full: true,
             reset: !!opt['--rescan'],
           })
-          const issues = db.prepare('SELECT kind,position AS byteOffset,n FROM issues WHERE source=? AND day=? ORDER BY position')
+          const issues = db
+            .prepare(
+              'SELECT kind,position AS byteOffset,n FROM issues WHERE source=? AND day=? ORDER BY position',
+            )
             .all(result.source, budget.clock(limits)(now))
-          const gaps = issues.filter((issue) => issue.kind !== 'model missing price' || limits.dailyEstimatedUSD)
+          const gaps = issues.filter(
+            (issue) => issue.kind !== 'model missing price' || limits.dailyEstimatedUSD,
+          )
           return { ...result, issues, ready: !result.more && !result.partial && !gaps.length }
         }),
       )
@@ -276,7 +286,9 @@ module.exports = async function main(cmd, args) {
     if (!files.size) throw Error('Missing transcript path')
     for (const file of files) {
       try {
-        const r = store.open((db) => budget.sync(db, file, limits, Date.now()))
+        const r = store.open((db) =>
+          budget.sync(db, file, limits, Date.now(), { full: event.hook_event_name === 'Stop' }),
+        )
         store.write((db) =>
           db
             .prepare('INSERT OR REPLACE INTO meta VALUES(?,?)')

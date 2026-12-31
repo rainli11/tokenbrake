@@ -20,7 +20,7 @@ function classify(reason) {
     [
       'metering backlog',
       'METERING_BACKLOG',
-      'Usage is still catching up. Retry or run bootstrap <file.jsonl>.',
+      'Pause delegation and run bootstrap <file.jsonl>. Do not loop retries.',
     ],
     [
       'model missing price',
@@ -40,8 +40,23 @@ function classify(reason) {
     ],
     ['metering busy', 'METERING_BUSY', 'Transcript changed concurrently. Retry.'],
     ['BUSY', 'LEDGER_BUSY', 'Ledger busy. Retry after maintenance.'],
-    ['LEDGER_MISSING', 'LEDGER_MISSING', 'Initialized ledger is missing. Ask the user to restore it from backup.'],
-    ['LIMITS_MISSING', 'LIMITS_MISSING', 'Previously saved limits are missing. Ask the user to restore limits.json.'],
+    [
+      'LEDGER_MISSING',
+      'LEDGER_MISSING',
+      'Initialized ledger is missing. Ask the user to restore it from backup.',
+    ],
+    [
+      'LIMITS_MISSING',
+      'LIMITS_MISSING',
+      'Previously saved limits are missing. Ask the user to restore limits.json.',
+    ],
+    ['ACCESS', 'STATE_ACCESS', 'Check local directory permissions. Run doctor.'],
+    ['RUNTIME', 'NODE_RUNTIME', 'Use Node 24 with SQLite support.'],
+    ['SCHEMA', 'LEDGER_SCHEMA', 'Unsupported ledger version. Check the installed version.'],
+    ['DISK_FULL', 'DISK_FULL', 'Free disk space before retrying.'],
+    ['INVALID_LIMITS', 'INVALID_LIMITS', 'Check limits.json with doctor.'],
+    ['SQLITE_ERROR', 'LEDGER_ERROR', 'Check SQLite integrity with doctor.'],
+    ['HOOK_TYPE', 'HOOK_TYPE', 'Unexpected hook data or implementation error. Run doctor --probe.'],
     ['VERIFY', 'VERIFY_FAILED', 'TokenBrake could not verify delegation. Run doctor.'],
   ]
   const [, code, message] = faults.find(([prefix]) => reason.startsWith(prefix)) || [

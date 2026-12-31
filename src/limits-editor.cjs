@@ -31,28 +31,9 @@ function merge(old, input) {
     if (input[k] === null) delete next[k]
     else next[k] = input[k]
   }
-  if (!Array.isArray(input.prices)) throw Error('价格表格式错误。')
-  const names = new Set()
-  for (const [name, values] of input.prices) {
-    if (
-      typeof name !== 'string' ||
-      !name.trim() ||
-      name.trim() !== name ||
-      names.has(name) ||
-      name.length > 256
-    )
-      throw Error('模型 ID 不能为空、重复或包含首尾空格。')
-    if (
-      !Array.isArray(values) ||
-      values.length !== 4 ||
-      !values.every((n) => Number.isFinite(n) && n >= 0)
-    )
-      throw Error('每个模型须填写四项非负单价。')
-    names.add(name)
-  }
-  if (names.size) next.prices = Object.fromEntries(input.prices)
+  require('./validate-input.cjs')(input)
+  if (input.prices.length) next.prices = Object.fromEntries(input.prices)
   else delete next.prices
-  if (next.dailyEstimatedUSD && !names.size) throw Error('启用美元限额需要至少一个模型的单价。')
   return budget.validate(next)
 }
 function reprice(db, limits, day) {
@@ -91,8 +72,12 @@ function meteringReadiness(roots, limits) {
   const inspect = (db) => {
     const cursor = db?.prepare('SELECT offset,stamp FROM cursors WHERE source=?')
     const day = budget.clock(limits)(Date.now())
-    result.gaps = db?.prepare("SELECT count(*) AS n FROM issues WHERE day=? AND (kind!='model missing price' OR ?=1)")
-      .get(day, Number(Boolean(limits.dailyEstimatedUSD))).n || 0
+    result.gaps =
+      db
+        ?.prepare(
+          "SELECT count(*) AS n FROM issues WHERE day=? AND (kind!='model missing price' OR ?=1)",
+        )
+        .get(day, Number(Boolean(limits.dailyEstimatedUSD))).n || 0
     for (const root of roots) {
       if (!fs.existsSync(root)) continue
       for (const file of discovery.files(root, stats, false, visited)) {
@@ -105,7 +90,8 @@ function meteringReadiness(roots, limits) {
           const st = fs.statSync(file)
           const previous = cursor?.get(budget.sourceKey(file))
           const stamp = [st.dev, st.ino, st.birthtimeMs].join(':')
-          const offset = previous?.stamp === stamp && previous.offset <= st.size ? previous.offset : 0
+          const offset =
+            previous?.stamp === stamp && previous.offset <= st.size ? previous.offset : 0
           const pending = st.size - offset
           if (pending) {
             result.pending++
@@ -175,7 +161,8 @@ function editor(project, meteringRoots) {
     const enablesMetering =
       (!before.limits.dailyObservedTokens && next.dailyObservedTokens) ||
       (!before.limits.dailyEstimatedUSD && next.dailyEstimatedUSD)
-    const metering = enablesMetering && meteringRoots ? meteringReadiness(meteringRoots(), next) : null
+    const metering =
+      enablesMetering && meteringRoots ? meteringReadiness(meteringRoots(), next) : null
     const id = randomUUID()
     pending = { id, before, next, until: Date.now() + 120000 }
     return { id, from: editable(before.limits), to: editable(next), metering }
@@ -197,6 +184,7 @@ function editor(project, meteringRoots) {
       budget.ensureBasis(db, before.limits)
       if (
         budget.basis(next) !== budget.basis(before.limits) ||
+        JSON.stringify(next.prices) !== JSON.stringify(before.limits.prices) ||
         (!before.limits.dailyEstimatedUSD && next.dailyEstimatedUSD)
       ) {
         reprice(db, next, budget.clock(next)(Date.now()))
@@ -211,4 +199,18 @@ function editor(project, meteringRoots) {
   }
   return { state, preview, apply }
 }
-module.exports = { editor }
+function importRules(file, apply) {
+  const current = editor(process.cwd())
+  const state = current.state()
+  const input = read(path.resolve(file))
+  if (input.raw === null) throw Error('Missing candidate limits file')
+  const changes = Object.keys(input.limits).filter((k) => ![...fields, 'prices'].includes(k))
+  if (changes.length)
+    throw Error(
+      'Import only call, token, USD limits and prices. Use doctor for timezone or project changes.',
+    )
+  const plan = current.preview({ revision: state.revision, values: editable(input.limits) })
+  if (!apply) return { from: plan.from, to: plan.to, apply: false }
+  return current.apply(plan.id)
+}
+module.exports = { editor, importRules, reprice }

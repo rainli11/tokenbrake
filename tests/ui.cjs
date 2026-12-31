@@ -122,3 +122,44 @@ test('budget summary distinguishes missing, approaching and reached limits', () 
     assert.equal(el.dataset.level, expected)
   }
 })
+
+test('price limits use the same validator in the browser and server', () => {
+  const validate = require('../src/validate-input.cjs')
+  assert.ok(require('../src/ui.cjs').template().includes(validate.toString()))
+  const rates = [1, 2, 3, 4]
+  assert.doesNotThrow(() => validate({ prices: [['sample', rates]] }))
+  for (const prices of [
+    Array.from({ length: 201 }, (_, i) => [String(i), rates]),
+    [['x'.repeat(257), rates]],
+    [
+      ['a', rates],
+      ['a', rates],
+    ],
+    Array.from({ length: 200 }, (_, i) => ['中'.repeat(200) + i, rates]),
+  ]) {
+    assert.throws(() => validate({ prices }))
+  }
+})
+
+test('worker cancellation keeps management API responsive and allows another audit', async (t) => {
+  const { server, url } = await start({ demo: true })
+  t.after(() => server.close())
+  const { origin, hash } = new URL(url)
+  const post = (route, body = {}) =>
+    fetch(origin + '/' + route, {
+      method: 'POST',
+      headers: {
+        Origin: origin,
+        Authorization: 'Bearer ' + hash.slice(1),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    })
+  const run = post('audit', { days: 30 })
+  const cancelled = await (await post('audit/cancel')).json()
+  const response = await run
+  if (cancelled.cancelled) assert.match((await response.json()).error, /cancelled/)
+  else assert.equal(response.status, 200)
+  assert.equal((await post('limits')).status, 200)
+  assert.equal((await post('audit', { days: 7 })).status, 200)
+})

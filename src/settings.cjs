@@ -17,7 +17,9 @@ function handlers(limit) {
   const command = pre.hooks[0].command.split('" hook ')[0] + '" meter --tokenbrake-v2'
   const hooks = { PreToolUse: [pre] }
   for (const name of samples) {
-    const entry = { hooks: [{ type: 'command', command }] }
+    const entry = {
+      hooks: [{ type: 'command', command, ...(name === 'Stop' ? { async: true } : {}) }],
+    }
     if (name === 'PostToolUse') entry.matcher = matcher
     hooks[name] = [entry]
   }
@@ -169,6 +171,9 @@ function edit(action, limit, project, dry, selection, log = console.log, expecte
     log('Node', process.versions.node, '| Runtime', process.execPath, '| CLI', cli, '| State', home)
   if (output === raw) return log('No changes:', file)
   log(file, '\n- ' + summary(raw, file) + '\n+ ' + summary(output, file))
+  log(
+    'Full settings will be backed up. They may contain credentials. Check the state directory permissions.',
+  )
   if (dry) return
   mkdir(path.dirname(file))
   mkdir(folder)
@@ -179,12 +184,37 @@ function edit(action, limit, project, dry, selection, log = console.log, expecte
     const backup = path.join(folder, stamp + '-' + require('node:crypto').randomUUID() + '.bak')
     fs.writeFileSync(backup, raw ?? '{}', { flag: 'wx', mode: 0o600 })
     log('Backup:', backup)
-    log('Backup contains the full project settings and may include credentials. Keep it private.')
     if (locate(project) !== file || read() !== raw) throw Error('Settings changed. Retry.')
     fs.renameSync(tmp, file)
+    require('./limits-journal.cjs').replace(
+      path.join(folder, 'handler.json'),
+      JSON.stringify({
+        since: Math.floor(fs.statSync(file).mtimeMs),
+        digest: sessionKey(summary(output, file)),
+      }),
+    )
   } finally {
     fs.rmSync(tmp, { force: true })
   }
   log('Restart Claude Code and check /hooks.')
 }
-module.exports = { samples, handlers, config, locate, parse, owned, plan, edit, matcher }
+function installedSince(file, raw) {
+  const marker = path.join(home, 'backups', sessionKey(file), 'handler.json')
+  if (fs.lstatSync(marker, { throwIfNoEntry: false })?.isFile()) {
+    const { since, digest } = JSON.parse(fs.readFileSync(marker, 'utf8'))
+    if (Number.isSafeInteger(since) && digest === sessionKey(summary(raw, file))) return since
+  }
+  return Math.floor(fs.statSync(file).mtimeMs)
+}
+module.exports = {
+  installedSince,
+  samples,
+  handlers,
+  config,
+  locate,
+  parse,
+  owned,
+  plan,
+  edit,
+  matcher,
+}

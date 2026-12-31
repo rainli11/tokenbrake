@@ -1,10 +1,13 @@
 # TokenBrake · Claude Code 用量分析与子代理限次
 
-[English](README.md) · [下载 Alpha 源码](https://github.com/rainli11/tokenbrake/releases/tag/v0.7.3-alpha.1) · [提交试用反馈](https://github.com/rainli11/tokenbrake/issues/new?template=feedback.md)
+**0.10.0-alpha.1 本地候选版。** 适用于用量审计和委派提醒。有 Shell 权限的代理可修改配置或关闭 Hook。客户端跳过、出错或超时也可能导致检查失效。金额为估算，真实账单请用服务商侧的限制。本版尚未在 Windows 真实客户端验证拒绝生效。
+
+
+[English](README.md) · [版本记录](CHANGELOG.md) · [提交试用反馈](https://github.com/rainli11/tokenbrake/issues/new?template=feedback.md)
 
 想知道哪次会话启动了最多子代理，或者哪些工具反复收到相同参数？TokenBrake 在本地读取 Claude Code 日志，生成离线 HTML 报告。无需账号，不上传日志。项目采用 MIT 许可证，由 OpenAI Codex 生成实现、测试和文档。
 
-## Windows x64 便携候选版（0.9.0）
+## Windows x64 便携候选版（0.10.0）
 
 将整个 ZIP 解压到固定、可信的目录，双击 TokenBrake.exe，建议先选演示。启动器未签名，需要 .NET Framework 4.8，app 内已附 Node 24.15.0。运行前请核对来源。关闭启动器会停止管理台，已安装的 Hook 仍会运行。移动目录前请在各项目卸载 Hook。
 
@@ -15,9 +18,9 @@
     python windows/build.py C:/node-v24.15.0-win-x64 C:/build/TokenBrake
     python tests/portable.py C:/build/TokenBrake/app
 
-## 中文管理台（0.9.0 源码版）
+## 中文管理台（0.10.0 源码版）
 
-本节需要 0.9.0 源码包和 Node.js 24。Windows 用户可双击 Demo-Windows.cmd，然后打开终端内的私密链接。也可以运行 npm run demo。上方公开的 0.7.3 版尚未包含此命令。解压后在有 cli.cjs 的目录中打开终端，用临时项目试用全部按钮。
+本节需要 0.10.0 源码包和 Node.js 24。Windows 用户可双击 Demo-Windows.cmd，然后打开终端内的私密链接。也可以运行 npm run demo。解压后在有 cli.cjs 的目录中打开终端，用临时项目试用全部按钮。
 
 ~~~sh
 node cli.cjs ui --demo
@@ -37,7 +40,7 @@ node cli.cjs ui --project "D:/Projects/MyApp"
 
 上限滑块可以模拟每会话 1 至 99 次委派。点击预览并确认后才会修改设置并备份，预览两分钟后失效。每日限额与模型价格可在「每日预算与价格」中编辑。用量异常提示只反映当前扫描结果。没有价格时费用显示未知。修改后重启 Claude Code 并按下文检查真实委派。
 
-## 监控与导入（0.9.0）
+## 监控与导入（0.10.0）
 
 - 右上角切换中英文，保留未保存的表单。部分系统诊断仍按原文显示。
 - 顶部显示当天共享账本的已用额度，达到 80% 和 100% 时分别提醒。默认手动更新，可选 10、30、60 秒刷新。隐藏页面会暂停轮询。日志图表仍需重新扫描。开启轮询后保持管理台连接，请用完后按 Ctrl+C 退出。
@@ -129,3 +132,12 @@ node cli.cjs uninstall --project "D:/Projects/MyApp"
 如有积压，可对已知的转写执行 **node cli.cjs bootstrap "转写路径.jsonl" --json**，再重新预览。末尾还在写的半行可等客户端写完再补账。若完整记录已损坏，先用 **doctor --metering** 查看缺口，在可修复时修复对应来源，再用 **bootstrap <file.jsonl> --rescan**。补账结果按当前已保存的规则报告当日问题，不能预先验证拟议价格或其他日志。
 
 审计会提示已识别为助手记录、但缺少会话 ID、消息 ID、有效时间或可识别用量字段的行。这个提示只覆盖能识别出助手特征的记录，不能保证识别所有未来格式。告警不改变 Hook 的限额策略。
+
+## 规则变更与维护
+
+- 运行 **node cli.cjs limits --from candidate.json** 先预览，再加 **--apply** 保存。文件只接受四种日限额和价格表，省略的日限额和价格会清空，其他设置保留。手写文件在 Hook 成功读取后登记。主动停用全部规则请保存空对象 {}，直接删除文件可能导致拒绝。
+- 美元限额关闭时单改价格不会锁住委派。启用美元限额后优先在管理台调价。手动变更时区、日界、项目映射或生效价格后，用 **doctor --json** 查看 migrationPreview。暂停委派并备份整个状态目录，再执行 **doctor --repair**，按需重扫日志。历史项目归属无法自动转换。缺少模型记录时可能需要先恢复旧规则。
+- 每次准入尝试最多读取 512 KiB 和 256 个不同消息 ID，游标冲突时可能重试。更新后请重装 Hook 以启用异步 Stop 采样。大日志请提前补账。严格模式遇积压仍会拒绝。显式设置 meteringErrorPolicy 为 warn 允许在积压或已知数据缺口下继续，有漏计风险。
+- 管理台后台扫描启用摘要缓存。取消操作会在下个检查点生效。账本会保留保存前后的配置。注意保护状态目录、快照和含完整设置的备份。
+- **gc 90 --backups --dry-run** 预览常规清理及超过 90 天的所有设置备份，包括最早的回滚点。改用 **--apply** 会实际删除。Windows 上请检查目录访问权限。
+- 本地磁盘可在停止其他连接后设 BRAKE_JOURNAL=WAL，使用写连接切换，改回 DELETE 可恢复。模式会持久化，备份要保留关联文件。写入仍互斥。BRAKE_BUSY_MS 可设为 100 至 5000 毫秒，默认每次等待 1500 毫秒。

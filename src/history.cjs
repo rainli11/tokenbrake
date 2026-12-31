@@ -47,10 +47,14 @@ function record(event, limit, t) {
     let problem
     if (metered && !lookup.get(session, request)) {
       try {
-        const result = budget.sync(db, event.transcript_path, limits, t ?? Date.now())
-        if (result.more) problem = 'metering backlog: ' + result.remainingBytes + ' bytes remaining'
+        const result = budget.sync(db, event.transcript_path, limits, t ?? Date.now(), {
+          admission: true,
+        })
+        if (result.more && limits.meteringErrorPolicy !== 'warn')
+          problem = 'metering backlog: ' + result.remainingBytes + ' bytes remaining'
       } catch (e) {
-        if (e.errcode || e.code === 'BUSY') throw e
+        if (e.errcode || e.code === 'BUSY' || ['EACCES', 'EPERM', 'ENOSPC'].includes(e.code))
+          throw e
         problem =
           e.code === 'BASIS'
             ? e.message
@@ -63,6 +67,7 @@ function record(event, limit, t) {
       require('./limits-journal.cjs').recover(db)
       if (JSON.stringify(budget.load(false)) !== JSON.stringify(limits))
         throw Object.assign(Error('Limits changed during admission. Retry.'), { code: 'BUSY' })
+      require('./limits-journal.cjs').registerLimits()
       const now = t ?? Date.now(),
         day = clock(now)
       const policy = key(JSON.stringify(limits))

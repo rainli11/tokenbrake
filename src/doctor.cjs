@@ -34,6 +34,18 @@ function doctor(project, repair = false, live = false, metering = false) {
     const entries = (obj.hooks?.PreToolUse || []).flatMap((e) =>
       (e.hooks || []).filter(settings.owned).map((h) => ({ e, h })),
     )
+    if (
+      (obj.hooks?.PreToolUse || []).some((group) =>
+        group.hooks?.some(
+          (h) => /cli\.cjs["']?\s+hook\b/.test(h.command || '') && !settings.owned(h),
+        ),
+      )
+    )
+      check(
+        'legacyHook',
+        'warning',
+        'Unmarked CLI hook found. Remove the legacy entry and reinstall with the Agent/Task matcher.',
+      )
     const { e, h } = entries[0] || {}
     const n = h?.command.match(/ hook (\d+) /)?.[1]
     const runtime = h?.command.match(/^"([^"]+)"/)?.[1]
@@ -73,6 +85,7 @@ function doctor(project, repair = false, live = false, metering = false) {
               (h) =>
                 h.type === 'command' &&
                 typeof h.command === 'string' &&
+                Boolean(h.async) === Boolean(expected[name][0].hooks[0].async) &&
                 normalize(h.command) === expected[name][0].hooks[0].command &&
                 fs.existsSync(h.command.match(/^"([^"]+)"/)?.[1] || ''),
             ),
@@ -83,7 +96,7 @@ function doctor(project, repair = false, live = false, metering = false) {
     check('handler', 'ok', Number(n))
     return {
       cap: Number(n),
-      since: Math.floor(fs.statSync(file).mtimeMs),
+      since: settings.installedSince(file, fs.readFileSync(file, 'utf8')),
       dir: path.dirname(path.dirname(file)),
     }
   })
@@ -141,18 +154,27 @@ function doctor(project, repair = false, live = false, metering = false) {
           'SELECT count(*) AS n FROM sessions WHERE used<>(SELECT count(*) FROM slots WHERE session=sessions.id)',
         )
         .get().n
-      const basis =
-        limits &&
-        key(JSON.stringify([limits.timezone, limits.dailyReset, limits.projectIds, limits.prices]))
+      const basis = limits && budget.basis(limits)
       const stored = db.prepare("SELECT v FROM meta WHERE k='basis'").get()?.v
-      const changed = stored && basis && basis !== stored
+      const changed = stored && basis && !budget.compatible(stored, limits)
+      if (changed)
+        check('migrationPreview', 'warning', {
+          currentDay: budget.clock(limits)(now),
+          action:
+            'Rebuild current-day call counters. Existing project IDs cannot be remapped. Rescan affected transcripts for prices and time boundaries.',
+          before: stored,
+          after: basis,
+        })
       if (repair) {
         const copy = path.join(home, 'repair-' + Date.now() + '.sqlite')
         db.prepare('VACUUM INTO ?').run(copy)
         store.transaction(db, () => {
-          db.exec(
-            'UPDATE sessions SET used=(SELECT count(*) FROM slots WHERE session=sessions.id); REINDEX;',
-          )
+          if (inconsistent)
+            db.exec(
+              'UPDATE sessions SET used=(SELECT count(*) FROM slots WHERE session=sessions.id)',
+            )
+          if (limits && JSON.stringify(budget.load(false)) !== JSON.stringify(limits))
+            throw Error('Limits changed during repair. Preview again.')
           if (changed) {
             const day = budget.clock(limits),
               today = day(now)
@@ -168,6 +190,7 @@ function doctor(project, repair = false, live = false, metering = false) {
                 add.run(today, '*')
                 add.run(today, row.project)
               }
+            if (limits.dailyEstimatedUSD) require('./limits-editor.cjs').reprice(db, limits, today)
             db.prepare("UPDATE meta SET v=? WHERE k='basis'").run(basis)
             check(
               'metering',
@@ -189,6 +212,7 @@ function doctor(project, repair = false, live = false, metering = false) {
           'error',
           'Review configuration and run doctor --repair while hooks are stopped.',
         )
+      check('journal', 'info', db.prepare('PRAGMA journal_mode').get().journal_mode)
       check('ledger', 'ok', 'SQLite quick_check passed')
       const id = projectKey(installed?.dir || project, limits?.projectIds)
       const timing = db.prepare('SELECT v FROM meta WHERE k=?').get('lastHook:' + id)

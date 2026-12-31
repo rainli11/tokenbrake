@@ -15,7 +15,25 @@ function hook(raw, limit, matched = false) {
     if (!reason) return
     return require('./decisions.cjs').explain(reason)
   } catch (e) {
-    const code = ['BUSY', 'LEDGER_MISSING', 'LIMITS_MISSING'].includes(e.code) ? e.code : 'VERIFY'
+    const explicit = [
+      'BUSY',
+      'LEDGER_MISSING',
+      'LIMITS_MISSING',
+      'SCHEMA',
+      'RUNTIME',
+      'INVALID_LIMITS',
+    ]
+    const code = explicit.includes(e.code)
+      ? e.code
+      : ['EPERM', 'EACCES', 'EROFS'].includes(e.code)
+        ? 'ACCESS'
+        : e.code === 'ENOSPC'
+          ? 'DISK_FULL'
+          : e.errcode
+            ? 'SQLITE_ERROR'
+            : e instanceof TypeError
+              ? 'HOOK_TYPE'
+              : 'VERIFY'
     return require('./decisions.cjs').explain(code)
   }
 }

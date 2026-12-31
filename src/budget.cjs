@@ -69,7 +69,10 @@ function load(resolvePending = true) {
   try {
     return validate(JSON.parse(raw.replace(/^\uFEFF/, '')))
   } catch {
-    throw Error('Invalid limits.json. Check JSON, positive limits, timezone, reset and prices.')
+    throw Object.assign(
+      Error('Invalid limits.json. Check JSON, positive limits, timezone, reset and prices.'),
+      { code: 'INVALID_LIMITS' },
+    )
   }
 }
 function clock({ timezone = 'UTC', dailyReset = '00:00' } = {}) {
@@ -105,7 +108,7 @@ function sourceKey(file) {
   const absolute = path.resolve(file)
   return key(process.platform === 'win32' ? absolute.toLowerCase() : absolute)
 }
-function observe(db, file, now, limits, reset = false) {
+function observe(db, file, now, limits, reset = false, admission = false) {
   if (
     typeof file !== 'string' ||
     !path.isAbsolute(file) ||
@@ -173,7 +176,21 @@ function observe(db, file, now, limits, reset = false) {
       return true
     }
     // End batches at a record boundary. Grow only for a single long line.
-    let buf = read(start, Math.min(st.size - start, BATCH))
+    const chunkSize = admission ? 512 * 1024 : BATCH
+    let buf = read(start, Math.min(st.size - start, chunkSize))
+    if (admission && start + buf.length < st.size && !buf.includes(10)) {
+      return {
+        source,
+        prev,
+        stamp,
+        offset: start,
+        bytes: 0,
+        more: true,
+        deferred: true,
+        issues: new Map(),
+        partial: false,
+      }
+    }
     while (
       !discard &&
       start + buf.length < st.size &&
@@ -201,7 +218,7 @@ function observe(db, file, now, limits, reset = false) {
         bytes: buf.length,
       }
     }
-    while (i < buf.length && messages.size < 2048) {
+    while (i < buf.length && messages.size < (admission ? 256 : 2048)) {
       const end = buf.indexOf(10, i)
       if (end < 0) {
         if (start + buf.length === st.size) {
@@ -269,16 +286,39 @@ function apply(db, s, now, limits) {
   )
   return volume(db, s.today)
 }
-function basis(limits) {
+function legacyBasis(limits) {
   return key(JSON.stringify([limits.timezone, limits.dailyReset, limits.projectIds, limits.prices]))
+}
+function basis(limits) {
+  const ordered = (obj) =>
+    Object.entries(obj || {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  return key(
+    JSON.stringify([
+      'v2',
+      limits.timezone || 'UTC',
+      limits.dailyReset || '00:00',
+      ordered(limits.projectIds),
+      limits.dailyEstimatedUSD ? ordered(limits.prices) : null,
+    ]),
+  )
+}
+function compatible(stored, limits) {
+  return (
+    stored === basis(limits) ||
+    stored === legacyBasis(limits) ||
+    (!limits.dailyEstimatedUSD && stored === legacyBasis({ ...limits, prices: undefined }))
+  )
 }
 function ensureBasis(db, limits) {
   const expected = basis(limits)
   db.prepare("INSERT OR IGNORE INTO meta VALUES('basis',?)").run(expected)
-  if (db.prepare("SELECT v FROM meta WHERE k='basis'").get().v !== expected)
+  const stored = db.prepare("SELECT v FROM meta WHERE k='basis'").get().v
+  if (stored !== expected && compatible(stored, limits))
+    db.prepare("UPDATE meta SET v=? WHERE k='basis'").run(expected)
+  else if (stored !== expected)
     throw Object.assign(Error('policy changed: run doctor --repair'), { code: 'BASIS' })
 }
-function sync(db, file, limits, now, { reset = false, full = false } = {}) {
+function sync(db, file, limits, now, { reset = false, full = false, admission = false } = {}) {
   const { transaction } = require('./db.cjs')
   let conflicts = 0,
     batches = 0
@@ -287,7 +327,7 @@ function sync(db, file, limits, now, { reset = false, full = false } = {}) {
     let s
     for (let attempt = 0; ; attempt++) {
       try {
-        s = observe(db, file, now, limits, reset)
+        s = observe(db, file, now, limits, reset, admission)
         break
       } catch (e) {
         if (e.code !== 'ENOENT' || full || attempt === 4) throw e
@@ -305,7 +345,10 @@ function sync(db, file, limits, now, { reset = false, full = false } = {}) {
             String(remainingBytes),
           )
         else db.prepare('DELETE FROM meta WHERE k=?').run('backlog:' + s.source)
-        if (reset || !s.prev || s.bytes || s.prev.offset !== s.offset || s.prev.stamp !== s.stamp)
+        if (
+          !s.deferred &&
+          (reset || !s.prev || s.bytes || s.prev.offset !== s.offset || s.prev.stamp !== s.stamp)
+        )
           apply(db, s, now, limits)
         else if (
           JSON.stringify(db.prepare('SELECT * FROM cursors WHERE source=?').get(s.source)) !==
@@ -325,7 +368,7 @@ function sync(db, file, limits, now, { reset = false, full = false } = {}) {
       )
     )
       console.error('Metering gaps detected. Run doctor --metering.')
-    if (!s.more || (!full && batches >= 2))
+    if (!s.more || (!full && batches >= (admission ? 1 : 2)))
       return {
         source: s.source,
         offset: s.offset,
@@ -350,5 +393,6 @@ module.exports = {
   sync,
   volume,
   basis,
+  compatible,
   ensureBasis,
 }

@@ -10,6 +10,13 @@ for name, expected in {
 }.items():
     if hashlib.sha256((runtime/name).read_bytes()).hexdigest() != expected:
         raise SystemExit("Expected official node-v24.15.0-win-x64 " + name)
+# Run the entire suite with the exact runtime being packaged, before producing an archive.
+tests=json.loads((root/'package.json').read_text())['scripts']['test'].split(' && ')
+for command in tests:
+    if not command.startswith('node tests/'):
+        raise SystemExit('Review test gate before building')
+    suite=command[5:]
+    subprocess.run([str(runtime/'node.exe'),suite],cwd=root,check=True,timeout=120)
 out.mkdir(parents=True,exist_ok=False)
 app=out/"app"
 app.mkdir()
@@ -21,11 +28,12 @@ for folder, pattern in [("src","*.cjs"),("templates","*.html")]:
     for f in (root/folder).glob(pattern):
         shutil.copyfile(f,app/folder/f.name)
 for name in ["package.json","cli.cjs","sample.jsonl","example.jsonl","prices.example.json",
-             "limits.example.json","LICENSE","README.md","README.zh-CN.md","dashboard.png"]:
+             "limits.example.json","LICENSE","README.md","README.zh-CN.md","CHANGELOG.md","dashboard.png"]:
     shutil.copyfile(root/name,app/name)
 shutil.copyfile(runtime/"node.exe",app/"node.exe")
 shutil.copyfile(runtime/"LICENSE",app/"LICENSE-node.txt")
 shutil.copyfile(root/"windows/Start.txt",out/"Start.txt")
 subprocess.run([str(out/"TokenBrake.exe"),"--self-test"],timeout=32,check=True)
+subprocess.run([sys.executable,'-X','utf8',str(root/'tests/portable.py'),str(app)],cwd=root,timeout=100,check=True)
 archive=shutil.make_archive(str(out),"zip",out.parent,out.name)
 print(json.loads((app/"package.json").read_text())["version"],hashlib.sha256(Path(archive).read_bytes()).hexdigest())

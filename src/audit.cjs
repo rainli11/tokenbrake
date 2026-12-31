@@ -32,8 +32,9 @@ function partition(dir, prefix) {
     },
   }
 }
-async function aggregate(events, patterns, groups, decisions, rates, daily) {
+async function aggregate(events, patterns, groups, decisions, rates, daily, progress) {
   for (const file of events.parts()) {
+    progress?.()
     const seen = new Map()
     for await (const line of lines(file)) {
       const [id, type, k, v, model, date] = JSON.parse(line),
@@ -73,6 +74,7 @@ async function aggregate(events, patterns, groups, decisions, rates, daily) {
     }
   }
   for (const file of patterns.parts()) {
+    progress?.()
     const counts = new Map()
     for await (const line of lines(file)) counts.set(line, (counts.get(line) || 0) + 1)
     for (const [line, n] of counts) {
@@ -106,15 +108,26 @@ async function audit(source, options = {}) {
   const groups = new Map(),
     visited = new Set(),
     now = Date.now()
-  const stats = { logs: 0, failed: 0, skipped: 0, links: 0, undated: 0, cached: 0, assistantShapes: 0, shapeGaps: 0 }
+  const stats = {
+    logs: 0,
+    failed: 0,
+    skipped: 0,
+    links: 0,
+    undated: 0,
+    cached: 0,
+    assistantShapes: 0,
+    shapeGaps: 0,
+  }
   const events = partition(dir, 'events'),
     patterns = partition(dir, 'patterns')
   try {
     for (const root of roots)
       for (const file of files(root, stats, follow, visited)) {
         stats.logs++
+        options.progress?.(stats.logs)
         try {
           for await (const a of records(file, { cache, names }, stats)) {
+            options.progress?.()
             const [id, t, project, msg, values, tools, model] = a
             if (t === null) stats.undated++
             if (!all && (t === null || t > now || now - t > days * 86400000)) continue
@@ -197,17 +210,24 @@ async function audit(source, options = {}) {
         decisions = require('./history.cjs').coverage(all ? 99999 : days)
       } catch (e) {
         stats.historyStatus = e.code === 'BUSY' ? 'busy' : 'unreadable'
-        console.error(e.code === 'BUSY' ? e.message : 'No decision history available. Check doctor.')
+        console.error(
+          e.code === 'BUSY' ? e.message : 'No decision history available. Check doctor.',
+        )
       }
     }
     stats.historyUnavailable = stats.historyStatus !== 'available'
     const daily = {}
-    if (stats.shapeGaps) console.error('Transcript shape gaps:', stats.shapeGaps, 'assistant records. Usage may be incomplete.')
+    if (stats.shapeGaps)
+      console.error(
+        'Transcript shape gaps:',
+        stats.shapeGaps,
+        'assistant records. Usage may be incomplete.',
+      )
     const prices = demo
       ? (options.demoPrices ?? { 'demo-model': [3, 15, 0.3, 3.75] })
       : limits.prices || {}
     const rates = new Map(Object.entries(prices).map(([model, values]) => [key(model), values]))
-    await aggregate(events, patterns, groups, decisions, rates, daily)
+    await aggregate(events, patterns, groups, decisions, rates, daily, options.progress)
     const rows = Array.from(groups.values(), (g) => ({
       ...g,
       ...(stats.historyUnavailable ? { admitted: null, denied: null, unmatched: null } : {}),

@@ -14,8 +14,15 @@ if (command === 'hook') {
   try {
     const matched = args.includes('--tokenbrake-v1') || args.includes('--tokenbrake-v2')
     reason = require('./src/hook.cjs')(require('node:fs').readFileSync(0, 'utf8'), args[0], matched)
-  } catch {
-    reason = 'TokenBrake hook unavailable. Run doctor.'
+  } catch (error) {
+    const category = ['MODULE_NOT_FOUND', 'ERR_UNKNOWN_BUILTIN_MODULE', 'EACCES', 'EPERM'].includes(
+      error.code,
+    )
+      ? error.code
+      : error instanceof SyntaxError
+        ? 'SYNTAX'
+        : 'LOAD'
+    reason = '[HOOK_' + category + '] TokenBrake hook unavailable. Run doctor.'
   }
   if (reason)
     console.log(

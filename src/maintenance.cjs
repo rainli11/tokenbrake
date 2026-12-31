@@ -100,21 +100,46 @@ function migrate(apply) {
 function gc(days, apply, sessionsOnly = false, opt = {}) {
   const now = Date.now(),
     cut = now - Math.max(days, 2) * store.DAY
-  const result = store.write((db) => {
+  const result = store.open((db) => {
     const summary = { apply, files: 0 }
     const cleanup = (table, filter, value) => {
       const rows = db
         .prepare('SELECT count(*) AS n FROM ' + table + ' WHERE ' + filter)
         .get(value).n
       summary[table] = rows
-      if (apply && rows) db.prepare('DELETE FROM ' + table + ' WHERE ' + filter).run(value)
+      if (!apply || !rows) return
+      if (['sessions', 'slots', 'identities'].includes(table)) {
+        db.prepare('DELETE FROM ' + table + ' WHERE ' + filter).run(value)
+        return
+      }
+      const statement = db.prepare(
+        'DELETE FROM ' +
+          table +
+          ' WHERE rowid IN (SELECT rowid FROM ' +
+          table +
+          ' WHERE ' +
+          filter +
+          ' LIMIT 500)',
+      )
+      let deleted = 0
+      while (deleted < rows) {
+        const n = statement.run(value).changes
+        if (!n) break
+        deleted += n
+      }
+      summary[table] = deleted
     }
-    cleanup('identities', 'session IN (SELECT id FROM sessions WHERE updated<?)', cut)
-    cleanup('slots', 'session IN (SELECT id FROM sessions WHERE updated<?)', cut)
-    cleanup('sessions', 'updated<?', cut)
+    store.transaction(db, () => {
+      cleanup('identities', 'session IN (SELECT id FROM sessions WHERE updated<?)', cut)
+      cleanup('slots', 'session IN (SELECT id FROM sessions WHERE updated<?)', cut)
+      cleanup('sessions', 'updated<?', cut)
+    })
     if (!sessionsOnly) {
       cleanup('events', 'time<?', cut)
-      if (apply) db.prepare("DELETE FROM meta WHERE k IN (SELECT 'backlog:'||source FROM cursors WHERE updated<?)").run(cut)
+      if (apply)
+        db.prepare(
+          "DELETE FROM meta WHERE k IN (SELECT 'backlog:'||source FROM cursors WHERE updated<?)",
+        ).run(cut)
       cleanup('cursors', 'updated<?', cut)
       for (const table of ['totals', 'volume', 'usage', 'usage_models', 'issues'])
         cleanup(table, 'day<?', Math.floor(cut / store.DAY) - 1)
@@ -140,6 +165,12 @@ function gc(days, apply, sessionsOnly = false, opt = {}) {
           .filter((f) => /^\d+-[a-f0-9-]+\.bak$/.test(f))
           .sort()
         for (const id of ids.slice(1, -10)) remove(folder, id, 1)
+        // Explicit cleanup includes even the first rollback point.
+
+        if (opt['--backups']) {
+          for (const id of new Set([...ids.slice(0, 1), ...ids.slice(-10)]))
+            remove(folder, id, Math.max(days, 2))
+        }
       } else if (/^[a-f0-9]{16}\.cache(?:\.[a-f0-9-]{36})?$/.test(n)) remove(dir, n, 14)
     }
   }

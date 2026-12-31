@@ -41,7 +41,8 @@ function legacy() {
 }
 const SQLITE_BUSY = 5,
   SQLITE_LOCKED = 6
-const BUSY_TIMEOUT_MS = 1500
+const wait = Number(process.env.BRAKE_BUSY_MS ?? 1500)
+const BUSY_TIMEOUT_MS = Number.isInteger(wait) && wait >= 100 && wait <= 5000 ? wait : 1500
 function ledgerError(error) {
   const primary = error.errcode & 255
   if (primary !== SQLITE_BUSY && primary !== SQLITE_LOCKED) return error
@@ -51,7 +52,9 @@ function ledgerError(error) {
 }
 function supported(version = process.versions.node) {
   const [major, minor] = version.split('.').map(Number)
-  return (major > 22 || (major === 22 && minor >= 13)) && typeof process.getBuiltinModule === 'function'
+  return (
+    (major > 22 || (major === 22 && minor >= 13)) && typeof process.getBuiltinModule === 'function'
+  )
 }
 function sqlite() {
   if (!supported()) return
@@ -73,13 +76,22 @@ function sqlite() {
 }
 function assertLedgerPresent() {
   if (!fs.existsSync(file) && fs.lstatSync(initialized, { throwIfNoEntry: false }))
-    throw Object.assign(Error('Initialized ledger is missing. Restore ledger.sqlite from a trusted backup before resuming.'), {
-      code: 'LEDGER_MISSING',
-    })
+    throw Object.assign(
+      Error(
+        'Initialized ledger is missing. Restore ledger.sqlite from a trusted backup before resuming.',
+      ),
+      {
+        code: 'LEDGER_MISSING',
+      },
+    )
 }
 function open(fn, { migration = false, readOnly = false } = {}) {
   const driver = sqlite()
-  if (!driver) throw Error('Live features need Node 22.13+ with node:sqlite. Use Node 24 LTS.')
+  if (!driver)
+    throw Object.assign(
+      Error('Live features need Node 22.13+ with node:sqlite. Use Node 24 LTS.'),
+      { code: 'RUNTIME' },
+    )
   for (const p of [home, file]) {
     if (fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink())
       throw Error('Refusing linked ledger or state directory')
@@ -108,8 +120,15 @@ function open(fn, { migration = false, readOnly = false } = {}) {
   const db = new driver.DatabaseSync(file)
   try {
     db.exec('PRAGMA busy_timeout=' + BUSY_TIMEOUT_MS + ';PRAGMA synchronous=FULL')
+    const mode = process.env.BRAKE_JOURNAL
+    if (mode && !['WAL', 'DELETE'].includes(mode)) throw Error('Use BRAKE_JOURNAL=WAL or DELETE')
+    if (mode && db.prepare('PRAGMA journal_mode').get().journal_mode.toUpperCase() !== mode) {
+      const actual = db.prepare('PRAGMA journal_mode=' + mode).get().journal_mode
+      if (actual.toUpperCase() !== mode) throw Error('Requested journal mode unavailable')
+    }
     const version = () => db.prepare('PRAGMA user_version').get().user_version
-    if (!version() && fs.existsSync(initialized)) throw Error("Initialized ledger has no schema. Restore it from backup.")
+    if (!version() && fs.existsSync(initialized))
+      throw Error('Initialized ledger has no schema. Restore it from backup.')
     if (!version())
       transaction(db, () => {
         if (version()) return
@@ -128,7 +147,7 @@ function open(fn, { migration = false, readOnly = false } = {}) {
         CREATE INDEX issueDay ON issues(day);
         PRAGMA user_version=2;`)
       })
-    if (version() !== 2) throw Error('Unsupported ledger schema')
+    if (version() !== 2) throw Object.assign(Error('Unsupported ledger schema'), { code: 'SCHEMA' })
     db.exec(
       'CREATE TABLE IF NOT EXISTS usage_models(day INTEGER,msg TEXT,model TEXT,PRIMARY KEY(day,msg))',
     )
@@ -190,4 +209,16 @@ function preflight() {
     { readOnly: true },
   )
 }
-module.exports = { assertLedgerPresent, supported, preflight, open, write, transaction, legacy, file, DAY, counter, add }
+module.exports = {
+  assertLedgerPresent,
+  supported,
+  preflight,
+  open,
+  write,
+  transaction,
+  legacy,
+  file,
+  DAY,
+  counter,
+  add,
+}

@@ -16,7 +16,7 @@ nav{display:flex;gap:4px;margin-bottom:22px;padding:4px;background:#e7edf2;width
 </style>
 <header><div><i class="logo"></i><strong>TokenBrake</strong><span> /　Claude Code 管理台</span><b class="push" id="mode">本机连接中</b><button id="lang">English</button></div></header>
 <main><section id="monitor"><div class="flex"><b id="healthTitle" role="status">读取预算中…</b><small id="checked" class="push"></small><select id="interval" aria-label="账本刷新频率"><option value="0">手动更新</option><option value="10">每 10 秒</option><option value="30">每 30 秒</option><option value="60">每 60 秒</option></select><button id="refreshLedger">更新账本</button></div><p id="healthData"></p></section><nav aria-label="功能"><button id="overviewTab" aria-pressed="true">用量概览</button><button id="budgetTab" aria-pressed="false">每日预算与价格</button></nav><div id="overview">
-<div class="flex"><h1>委派与用量</h1><select class="push" id="days" aria-label="扫描范围"><option value="7">近 7 天</option><option value="14">近 14 天</option><option value="30" selected>近 30 天</option><option value="90">近 90 天</option></select><button id="reload">重新扫描</button></div>
+<div class="flex"><h1>委派与用量</h1><small>本地提醒与限次，不保证账单上限 / Local guardrail only</small><select class="push" id="days" aria-label="扫描范围"><option value="7">近 7 天</option><option value="14">近 14 天</option><option value="30" selected>近 30 天</option><option value="90">近 90 天</option></select><button id="stopScan" hidden>取消扫描 / Cancel</button><button id="reload">重新扫描</button></div>
 <p id="scope"></p><div role="alert" id="error"></div><div role="status" id="notice"></div>
 <div class="cards">
 <article>子代理调用<strong id="calls">—</strong><small id="sessions">Agent / Task</small></article>
@@ -60,8 +60,9 @@ nav{display:flex;gap:4px;margin-bottom:22px;padding:4px;background:#e7edf2;width
 </dialog>
 <footer>此上限仅适用于后续 Agent / Task 调用。已运行的任务仍可产生费用，拥有 Shell 权限的代理可绕过本地限制。请在服务商侧设置财务限额。</footer>
 </main>
-<dialog id="confirm"><h2 id="title"></h2><p id="file"></p><div id="diff"></div><p id="detail"></p><div class="flex"><button id="cancel">取消</button><button class="primary push" id="apply">确认修改</button></div></dialog>
+<dialog id="confirm"><h2 id="title"></h2><p id="file"></p><p>备份包含完整设置，可能含凭据。 / Backups may contain credentials.</p><div id="diff"></div><p id="detail"></p><div class="flex"><button id="cancel">取消</button><button class="primary push" id="apply">确认修改</button></div></dialog>
 <script>
+/*VALIDATE_INPUT*/
 let english=false
 const tr=(zh,en)=>english?en:zh
 const translations={
@@ -145,7 +146,7 @@ function simulate(route,body){
  if(route==='limits/preview'){
   const to=body.undo?offlinePrior:body.values
   if(!to)throw Error(tr("没有可恢复的设置。","Nothing to restore."))
-  if(new Set(to.prices.map(r=>r[0])).size!==to.prices.length)throw Error(tr("模型 ID 重复。","Duplicate model ID."))
+  validateInput(to)
   if(to.dailyEstimatedUSD&&!to.prices.some(r=>r[0]==='demo-model'))throw Error(tr("试算费用上限需要 demo-model 单价。","A price for demo-model is required to simulate a cost limit."))
   if(JSON.stringify(to)===JSON.stringify(offlineValues))throw Error(tr("配置没有变化。","No changes."))
   offlinePreview={from:offlineValues,to}
@@ -265,7 +266,15 @@ function drawOverview(){
   text('notice',[data.shapeGaps?tr('部分助手记录字段不完整，用量可能少计。','Some assistant records have missing or unrecognized fields. Usage may be undercounted.'):'',data.fingerprintUnavailable?tr('重复分析不可用，请运行 fingerprint --rotate。','Duplicate analysis unavailable. Run fingerprint --rotate.'):'',data.failed||data.skipped?tr("部分数据未计入，失败文件 ","Partial data. Failed files: ")+data.failed+tr("，跳过记录 ",", skipped records: ")+data.skipped+'。':'',data.historyStatus==="lost"?tr("账本丢失，请从可信备份恢复。","Initialized ledger is missing. Restore from a trusted backup."):data.historyStatus==="busy"?tr("账本繁忙，请稍后重试。","Ledger busy. Try again shortly."):data.historyUnavailable&&!data.demo?tr("无法核对 Hook 历史。","Hook history unavailable."):''].join(' ').trim())
   chart()
 }
+$('stopScan').onclick=()=>api('audit/cancel').catch(failure)
 async function scan(){
+ $('stopScan').hidden=!!snapshot
+ const poll=snapshot?null:setInterval(async()=>{
+  try {
+   const {logs}=await api('audit/status')
+   if(!$('stopScan').hidden)text('notice',tr('正在扫描，已访问文件 ','Scanning files: ')+logs)
+  } catch {}
+ },700)
  text('error','');text('notice',tr("正在读取本地日志…","Reading local logs…"));text('impact','');$('prev').disabled=$('next').disabled=true
  $('reload').disabled=$('days').disabled=true
  data=null
@@ -276,7 +285,7 @@ async function scan(){
   data=await api('audit',{days:Number($('days').value)})
   drawOverview()
  }catch(e){text('notice','');failure(e)}
- finally{$('reload').disabled=$('days').disabled=false;page=0;table()}
+ finally{clearInterval(poll);$('stopScan').hidden=true;$('reload').disabled=$('days').disabled=false;page=0;table()}
 }
 async function plan(action){
  try{
@@ -313,7 +322,7 @@ const rules=()=>({
  dailyObservedTokens:tr("原始 Token 量","Raw tokens"),
  dailyEstimatedUSD:tr("估算费用（USD）","Estimated USD")
 })
-let saved,planned,dirty=false
+let saved,planned,dirty=false,draftRevision=0,readSequence=0
 const rateLabels=()=>[tr("模型 ID","Model ID"),tr("输入","Input"),tr("输出","Output"),tr("缓存读","Cache read"),tr("缓存写","Cache write")]
 function inputField(parent,label,value,numeric=true){
  const box=document.createElement('label')
@@ -322,7 +331,7 @@ function inputField(parent,label,value,numeric=true){
  input.type=numeric?'number':'text'
  input.value=value??''
  if(numeric){input.min=0;input.step='any'}
- input.oninput=()=>{dirty=true;text('limitMsg',tr("尚未保存","Unsaved changes"))}
+ input.oninput=()=>{draftRevision++;dirty=true;text('limitMsg',tr("尚未保存","Unsaved changes"))}
  box.append(input);parent.append(box)
  return input
 }
@@ -334,13 +343,13 @@ function addRate(name='',rates=[]){
  const del=document.createElement('button')
  del.textContent=tr("移除","remove");del.className='danger'
  del.onclick=()=>{
-  row.remove();dirty=true;text('limitMsg',tr("尚未保存","Unsaved changes"))
+  row.remove();draftRevision++;dirty=true;text('limitMsg',tr("尚未保存","Unsaved changes"))
   $('emptyRates').hidden=!!$('rates').children.length
  }
  row.append(del);$('rates').append(row);$('emptyRates').hidden=true
 }
 function renderLimits(info){
- saved=info;dirty=false;tracking(info)
+ readSequence++;saved=info;dirty=false;tracking(info)
  text('resetTime',info.timezone+tr(" · 每天 "," · Daily reset at ")+info.reset+tr(" 重置",""))
  text('scenario','')
  if(state?.demo&&data){
@@ -386,7 +395,11 @@ function renderLimits(info){
 }
 async function readLimits(){
  if(dirty&&!window.confirm(tr("放弃未保存的编辑，重新读取配置？","Discard unsaved changes and reload?")))return
- try{renderLimits(await api('limits'))}
+ const revision=draftRevision,seq=++readSequence
+ try{
+  const info=await api('limits')
+  if(seq===readSequence && revision===draftRevision)renderLimits(info)
+ }
  catch(e){text('limitMsg',e.message)}
 }
 function collect(){
@@ -435,7 +448,8 @@ $('budgetTab').onclick=()=>{
  $('overview').hidden=true;$('budgetPanel').hidden=false
  $('overviewTab').setAttribute('aria-pressed','false')
  $('budgetTab').setAttribute('aria-pressed','true')
- if(!dirty)readLimits()
+ if(!dirty && !saved)readLimits()
+ else if(!dirty)refreshLedger()
 }
 $('overviewTab').onclick=()=>{
  $('overview').hidden=false;$('budgetPanel').hidden=true
@@ -443,7 +457,7 @@ $('overviewTab').onclick=()=>{
  $('budgetTab').setAttribute('aria-pressed','false')
 }
 $('readLimits').onclick=readLimits
-$('addRate').onclick=()=>{addRate();dirty=true;text('limitMsg',tr("尚未保存","Unsaved changes"))}
+$('addRate').onclick=()=>{addRate();draftRevision++;dirty=true;text('limitMsg',tr("尚未保存","Unsaved changes"))}
 $('saveLimits').onclick=()=>previewLimits(false)
 $('undoLimits').onclick=()=>previewLimits(true)
 $('cancelLimits').onclick=()=>$('limitConfirm').close()
@@ -547,7 +561,7 @@ $('priceFile').onchange=async e=>{
   if(new TextEncoder().encode(JSON.stringify([...existing])).length>64000)throw Error(tr('合并后的价格表过大。','Merged price list is too large.'))
   $('rates').replaceChildren()
   for(const [name,rates] of existing)addRate(name,rates)
-  dirty=true
+  draftRevision++;dirty=true
   const added=existing.size-size
   text('limitMsg',tr('仅导入草稿，新增 '+added+' 项，匹配已有 '+(incoming.length-added)+' 项。请预览后确认。','Draft only. '+added+' added, '+(incoming.length-added)+' matched. Preview to confirm.'))
  }catch(err){text('limitMsg',err instanceof SyntaxError?tr('JSON 格式错误。','Invalid JSON.'):err.message)}
@@ -595,22 +609,18 @@ function language(){
  if(saved){
    if(!dirty)renderLimits(saved)
    else{
-    const inputs=liveRules.map(id=>$(id))
-    const rows=Array.from($('rates').children)
-    renderLimits(saved)
-    for(const input of inputs){
-      const localized=$(input.id)
-      input.placeholder=localized.placeholder
-      localized.replaceWith(input)
+    for(const id of liveRules){
+      const input=$(id)
+      input.parentNode.firstChild.data=rules()[id]
+      input.placeholder=tr("未启用","Off")
     }
-    $('rates').replaceChildren(...rows)
-    $('emptyRates').hidden=rows.length>0
+    const rows=Array.from($('rates').children)
     for(const row of rows){
       row.querySelectorAll('label').forEach((node,i)=>node.firstChild.data=rateLabels()[i])
       row.querySelector('input').placeholder=tr('如 demo-model','e.g. demo-model')
       row.querySelector('button').textContent=tr('移除','Remove')
     }
-    dirty=true
+    draftRevision++;dirty=true
     text('limitMsg',tr('尚未保存','Unsaved changes'))
    }
  }

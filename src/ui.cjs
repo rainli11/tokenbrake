@@ -4,11 +4,14 @@ const path = require('node:path')
 const { randomBytes } = require('node:crypto')
 const settings = require('./settings.cjs')
 const { cap } = require('./policy.cjs')
-const { audit } = require('./audit.cjs')
+const { Worker } = require('node:worker_threads')
 const store = require('./db.cjs')
 const budget = require('./budget.cjs')
 const token = () => randomBytes(32).toString('hex')
-const template = () => fs.readFileSync(path.join(__dirname, '../templates/console.html'), 'utf8')
+const template = () =>
+  fs
+    .readFileSync(path.join(__dirname, '../templates/console.html'), 'utf8')
+    .replace('/*VALIDATE_INPUT*/', () => require('./validate-input.cjs').toString())
 function model(project, demo) {
   // Bind the server to one resolved project for its entire lifetime.
   const file = settings.locate(project)
@@ -92,7 +95,7 @@ async function start({ demo, project, logs, desktop = false }) {
   const sourceLabel = demo ? 'Demo' : logs ? 'JSONL' : useDesktop ? 'Claude Desktop' : 'Claude Code'
   const limits = require('./limits-editor.cjs').editor(
     fs.realpathSync(project),
-    demo ? null : () => logs ? [source] : useDesktop ? discovery.desktop() : [discovery.projects],
+    demo ? null : () => (logs ? [source] : useDesktop ? discovery.desktop() : [discovery.projects]),
   )
   const key = token()
   let origin,
@@ -147,18 +150,31 @@ async function start({ demo, project, logs, desktop = false }) {
           return send(200, manager.preview(data.action, data.limit))
         case '/apply':
           return send(200, { ...manager.apply(data.id), sourceLabel })
+        case '/audit/status':
+          return send(200, { logs: scanning ? Atomics.load(scanning, 1) : 0 })
+        case '/audit/cancel':
+          if (scanning) Atomics.store(scanning, 0, 1)
+          return send(200, { cancelled: !!scanning })
         case '/audit': {
           if (scanning) return send(409, { error: '扫描进行中' })
           if (![7, 14, 30, 90].includes(data.days)) throw Error('无效时间范围')
-          scanning = true
+          const signal = new SharedArrayBuffer(8)
+          scanning = new Int32Array(signal)
           try {
-            return send(
-              200,
-              await audit(source, {
-                days: data.days,
-                demoPrices: demo ? budget.load().prices || {} : undefined,
-              }),
-            )
+            const options = {
+              days: data.days,
+              cache: !demo,
+              demoPrices: demo ? budget.load().prices || {} : undefined,
+            }
+            const result = await new Promise((resolve, reject) => {
+              const worker = new Worker(path.join(__dirname, 'scan-worker.cjs'), {
+                workerData: { source, options, signal },
+              })
+              worker.once('message', (m) => (m.error ? reject(Error(m.error)) : resolve(m.result)))
+              worker.once('error', reject)
+              worker.once('exit', () => reject(Error('Scan stopped')))
+            })
+            return send(200, result)
           } finally {
             scanning = false
           }

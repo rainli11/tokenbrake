@@ -54,7 +54,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install pinned test client
-        run: npm install --prefix .test-client --no-audit --no-fund @anthropic-ai/claude-code@2.1.325
+        run: npm install --ignore-scripts --prefix .test-client --no-audit --no-fund @anthropic-ai/claude-code@2.1.325
         shell: bash
       - name: Real client with synthetic local model
         shell: bash
@@ -64,6 +64,7 @@ jobs:
           python tests/client.py "$binary"
 
   windows-portable:
+    needs: test
     runs-on: windows-latest
     timeout-minutes: 8
     steps:

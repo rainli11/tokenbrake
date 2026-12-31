@@ -49,7 +49,9 @@ function fingerprint(input) {
       const stat = fs.lstatSync(file)
       if (!stat.isFile() || stat.size !== 32) {
         unavailable = true
-        console.error('Duplicate analysis unavailable. Run fingerprint --rotate to regenerate the local key.')
+        console.error(
+          'Duplicate analysis unavailable. Run fingerprint --rotate to regenerate the local key.',
+        )
         return null
       }
       secret = fs.readFileSync(file)
@@ -137,11 +139,12 @@ function validCache(row) {
     )
   )
 }
-const schema = 'tokenbrake/4'
+const schema = 'tokenbrake/5'
 async function checkCache(dest, header) {
   const digest = require('node:crypto').createHash('sha256')
   let number = 0,
-    done = false
+    done = false,
+    counts
   for await (const line of lines(dest)) {
     if (line === null) throw Error('cache line exceeds limit')
     if (done) throw Error('trailing records')
@@ -151,13 +154,24 @@ async function checkCache(dest, header) {
     }
     if (line.startsWith('end:')) {
       if (line !== 'end:' + digest.digest('hex')) throw Error('checksum mismatch')
+      if (!counts) throw Error('missing counters')
       done = true
+    } else if (line.startsWith('counts:')) {
+      counts = JSON.parse(line.slice(7))
+      if (
+        !Array.isArray(counts) ||
+        counts.length !== 2 ||
+        !counts.every((n) => Number.isSafeInteger(n) && n >= 0)
+      )
+        throw Error('invalid counters')
+      digest.update(line + '\n')
     } else {
       if (!validCache(JSON.parse(line))) throw Error('schema mismatch')
       digest.update(line + '\n')
     }
   }
   if (!done) throw Error('incomplete cache')
+  return counts
 }
 async function* records(file, { cache, names }, stats) {
   const st = fs.statSync(file)
@@ -168,7 +182,9 @@ async function* records(file, { cache, names }, stats) {
   if (enabled && fs.existsSync(dest)) {
     let valid = false
     try {
-      await checkCache(dest, header)
+      const [shapes, gaps] = await checkCache(dest, header)
+      stats.assistantShapes += shapes
+      stats.shapeGaps += gaps
       valid = true
     } catch (e) {
       if (e.message !== 'stale') console.error('Rebuilding corrupt cache for', file)
@@ -176,14 +192,15 @@ async function* records(file, { cache, names }, stats) {
     if (valid) {
       stats.cached++
       for await (const line of lines(dest)) {
-        if (line !== header && !line.startsWith('end:')) {
-          stats.assistantShapes = (stats.assistantShapes || 0) + 1
+        if (line !== header && !line.startsWith('end:') && !line.startsWith('counts:')) {
           yield JSON.parse(line)
         }
       }
       return
     }
   }
+  const priorShapes = stats.assistantShapes || 0,
+    priorGaps = stats.shapeGaps || 0
   let tmp,
     fd,
     number = 0,
@@ -216,13 +233,21 @@ async function* records(file, { cache, names }, stats) {
       if (r?.type === 'assistant' || r?.message?.role === 'assistant' || r?.role === 'assistant') {
         stats.assistantShapes = (stats.assistantShapes || 0) + 1
         const usage = r.message?.usage
-        if (r.type !== 'assistant' || typeof r.sessionId !== 'string' || !r.sessionId ||
-            typeof r.message?.id !== 'string' || !r.message.id ||
-            !Number.isFinite(Date.parse(r.timestamp)) ||
-            !['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens']
-              .some(k => Number.isSafeInteger(usage?.[k]) && usage[k] >= 0)) {
+        if (
+          r.type !== 'assistant' ||
+          typeof r.sessionId !== 'string' ||
+          !r.sessionId ||
+          typeof r.message?.id !== 'string' ||
+          !r.message.id ||
+          !Number.isFinite(Date.parse(r.timestamp)) ||
+          ![
+            'input_tokens',
+            'output_tokens',
+            'cache_read_input_tokens',
+            'cache_creation_input_tokens',
+          ].some((k) => Number.isSafeInteger(usage?.[k]) && usage[k] >= 0)
+        ) {
           stats.shapeGaps = (stats.shapeGaps || 0) + 1
-          bad = true
         }
       }
       try {
@@ -250,7 +275,12 @@ async function* records(file, { cache, names }, stats) {
       yield a
     }
     if (enabled && !bad) {
-      fs.writeSync(fd, buffer + 'end:' + digest.digest('hex') + '\n')
+      const counts =
+        'counts:' +
+        JSON.stringify([stats.assistantShapes - priorShapes, stats.shapeGaps - priorGaps]) +
+        '\n'
+      digest.update(counts)
+      fs.writeSync(fd, buffer + counts + 'end:' + digest.digest('hex') + '\n')
       fs.closeSync(fd)
       fd = undefined
       fs.renameSync(tmp, dest)
@@ -261,4 +291,10 @@ async function* records(file, { cache, names }, stats) {
     if (tmp) fs.rmSync(tmp, { force: true })
   }
 }
-module.exports = { normalize, records, canonical, rotateFingerprint, fingerprintUnavailable: () => unavailable }
+module.exports = {
+  normalize,
+  records,
+  canonical,
+  rotateFingerprint,
+  fingerprintUnavailable: () => unavailable,
+}

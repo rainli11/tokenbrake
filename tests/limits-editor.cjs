@@ -78,6 +78,19 @@ test('missing model metadata blocks enabling USD, token rule still works', () =>
   require('../src/db.cjs').write((db) => db.exec('DELETE FROM usage_models'))
   assert.throws(() => save({ dailyEstimatedUSD: 3 }), /缺少/)
   assert.equal(record(event(5), 9), 'dailyObservedTokens')
+  const previous = fs.readFileSync(budget.file)
+  try {
+    fs.writeFileSync(
+      budget.file,
+      JSON.stringify({ dailyEstimatedUSD: 3, prices: { 'model-x': [1, 0, 0, 0] } }),
+    )
+    const checks = require('../src/doctor.cjs').doctor(home, true).checks
+    assert.ok(
+      checks.some((c) => c.name === 'ledger' && c.status === 'error' && c.detail.includes('缺少')),
+    )
+  } finally {
+    fs.writeFileSync(budget.file, previous)
+  }
 })
 test('metering preview estimates cold backlog without writing and recognizes bootstrapped files', () => {
   const store = require('../src/db.cjs')
@@ -100,9 +113,15 @@ test('metering preview estimates cold backlog without writing and recognizes boo
     assert.equal(cold.pending, 1)
     assert.equal(cold.pendingBytes, fs.statSync(fixture).size)
     assert.equal(fs.readFileSync(budget.file, 'utf8'), raw)
-    assert.equal(store.open(db => db.prepare('SELECT offset FROM cursors WHERE source=?')
-      .get(budget.sourceKey(fixture)), { readOnly: true }), undefined)
-    store.open(db => budget.sync(db, fixture, budget.load(), Date.now(), { full: true }))
+    assert.equal(
+      store.open(
+        (db) =>
+          db.prepare('SELECT offset FROM cursors WHERE source=?').get(budget.sourceKey(fixture)),
+        { readOnly: true },
+      ),
+      undefined,
+    )
+    store.open((db) => budget.sync(db, fixture, budget.load(), Date.now(), { full: true }))
     assert.equal(preview().metering.pendingBytes, 0)
     fs.appendFileSync(fixture, '{"type":')
     assert.equal(preview().metering.pending, 1)
@@ -115,8 +134,16 @@ test('invalid fingerprint preserves usage and explicit rotation restores duplica
   const file = path.join(home, 'fingerprint.key')
   records.rotateFingerprint()
   fs.writeFileSync(file, 'bad')
-  const row = {type:'assistant', sessionId:'test', timestamp:new Date().toISOString(),
-    message:{id:'m',usage:{input_tokens:42},content:[{type:'tool_use',id:'a',name:'Agent',input:{x:1}}]}}
+  const row = {
+    type: 'assistant',
+    sessionId: 'test',
+    timestamp: new Date().toISOString(),
+    message: {
+      id: 'm',
+      usage: { input_tokens: 42 },
+      content: [{ type: 'tool_use', id: 'a', name: 'Agent', input: { x: 1 } }],
+    },
+  }
   const damaged = records.normalize(row)
   assert.equal(damaged[4][0], 42)
   assert.equal(damaged[5][0][2], null)
@@ -129,17 +156,22 @@ test('interrupted limits save restores the correct version and detects missing s
   const journal = require('../src/limits-journal.cjs')
   const before = fs.readFileSync(budget.file, 'utf8')
   const after = JSON.stringify({ ...JSON.parse(before), globalDailyCalls: 99 })
-  const used = () => store.open(db => db.prepare('SELECT count(*) AS n FROM slots').get().n, { readOnly: true })
+  const used = () =>
+    store.open((db) => db.prepare('SELECT count(*) AS n FROM slots').get().n, { readOnly: true })
   const slots = used()
   try {
-    assert.throws(() => store.write(db => {
-      journal.stage(db, 'interrupted-test', before, after)
-      throw Error('Interrupted before commit')
-    }), /Interrupted before commit/)
+    assert.throws(
+      () =>
+        store.write((db) => {
+          journal.stage(db, 'interrupted-test', before, after)
+          throw Error('Interrupted before commit')
+        }),
+      /Interrupted before commit/,
+    )
     assert.equal(fs.readFileSync(budget.file, 'utf8'), after)
     assert.deepEqual(budget.load(), JSON.parse(before))
     assert.equal(fs.readFileSync(budget.file, 'utf8'), before)
-    store.write(db => journal.stage(db, 'committed-test', before, after))
+    store.write((db) => journal.stage(db, 'committed-test', before, after))
     assert.equal(budget.load().globalDailyCalls, 99)
     assert.equal(fs.existsSync(path.join(home, 'limits.pending.json')), false)
     assert.equal(used(), slots)
@@ -147,8 +179,30 @@ test('interrupted limits save restores the correct version and detects missing s
     assert.throws(() => budget.load(), { code: 'LIMITS_MISSING' })
     assert.match(require('../src/hook.cjs')(JSON.stringify(event(100)), 2), /LIMITS_MISSING/)
     const { doctor } = require('../src/doctor.cjs')
-    assert.ok(doctor(home).checks.some(c => c.name === 'limits' && c.status === 'error'))
+    assert.ok(doctor(home).checks.some((c) => c.name === 'limits' && c.status === 'error'))
   } finally {
+    fs.writeFileSync(budget.file, before)
+  }
+})
+
+test('staged config cannot replace an unrelated external edit', () => {
+  const store = require('../src/db.cjs')
+  const journal = require('../src/limits-journal.cjs')
+  const before = fs.readFileSync(budget.file, 'utf8')
+  const pending = path.join(home, 'limits.pending.json')
+  try {
+    fs.writeFileSync(
+      pending,
+      JSON.stringify({ id: 'never-committed', before, after: '{"globalDailyCalls":7}' }),
+    )
+    fs.writeFileSync(budget.file, '{"globalDailyCalls":9}')
+    assert.throws(() => budget.load(), /outside TokenBrake/)
+    assert.equal(JSON.parse(fs.readFileSync(budget.file)).globalDailyCalls, 9)
+    fs.writeFileSync(budget.file, before)
+    assert.deepEqual(budget.load(), JSON.parse(before))
+    assert.equal(fs.existsSync(pending), false)
+  } finally {
+    fs.rmSync(pending, { force: true })
     fs.writeFileSync(budget.file, before)
   }
 })

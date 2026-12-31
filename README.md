@@ -1,10 +1,12 @@
 # TokenBrake for Claude Code
 
+**0.10.0-alpha.1 · Local candidate.** Use this for local visibility and a reminder to stop delegating. An agent with shell access can disable the hook or change its data. Client errors and timeouts may skip checks. Use provider controls for billing. A live denial has yet to be verified on this Windows build.
+
 **See which sessions use the most tokens, find repeated tool calls, and cap future subagent delegations.** TokenBrake reads local Claude Code transcripts and builds an offline HTML report.
 
-[Download the Alpha](https://github.com/rainli11/tokenbrake/releases/tag/v0.7.3-alpha.1) · [中文快速上手](README.zh-CN.md) · [Give feedback](https://github.com/rainli11/tokenbrake/issues/new?template=feedback.md) · [MIT license](LICENSE)
+[Version history](CHANGELOG.md) · [中文快速上手](README.zh-CN.md) · [Give feedback](https://github.com/rainli11/tokenbrake/issues/new?template=feedback.md) · [MIT license](LICENSE)
 
-## Windows x64 portable candidate (0.9.0)
+## Windows x64 portable candidate (0.10.0)
 
 Extract the entire ZIP to a trusted permanent folder and run TokenBrake.exe. Choose Demo first. The unsigned launcher requires .NET Framework 4.8 and includes Node 24.15.0 in app. Verify provenance before running. Uninstall project hooks before moving the folder. Closing the launcher stops the console and leaves installed hooks active.
 
@@ -15,9 +17,9 @@ Build on Windows with the extracted official Node archive and a fresh destinatio
     python windows/build.py C:/node-v24.15.0-win-x64 C:/build/TokenBrake
     python tests/portable.py C:/build/TokenBrake/app
 
-## Local management console (0.9 source build)
+## Local management console (0.10 source build)
 
-Use Node 24 from the extracted 0.9 source folder. The linked 0.7.3 release predates this command. To try the Chinese interface with synthetic data and disposable settings, run **node cli.cjs ui --demo**.
+Use Node 24 from the extracted 0.10 source folder. To try the Chinese interface with synthetic data and disposable settings, run **node cli.cjs ui --demo**.
 
 For a real project, run **node cli.cjs ui --project "/path/to/project"**. The console binds to IPv4 loopback, uses a random port and prints a private access link. Open the full link in your browser. Do not share it. If you reload, reopen the terminal link. Stop with Ctrl+C or let it expire after 30 idle minutes.
 
@@ -29,7 +31,7 @@ Switch between Chinese and English using the header. Some diagnostics keep their
 
 Import JSON merges rates into your draft by exact model ID. Other models stay in place. Files are limited to 64 KiB and 200 models. Use [prices.example.json](prices.example.json) for the format. The illustrative array lists input, output, cache read and cache creation USD per million tokens. Preview and confirm to save. Export includes draft prices only.
 
-### Daily budgets in the 0.9.0 candidate
+### Daily budgets in the 0.10.0 candidate
 
 Run **npm run demo** or use Demo-Windows.cmd for the sandbox. The budget tab shows ledger usage and flags thresholds at 80%. Demo counts are synthetic. Preview changes before confirming. The editor preserves other fields and stores one prior configuration in limits.previous.json. It never installs hooks automatically. Pause delegations before changing rates. A filesystem replacement and SQLite commit cannot be made crash-atomic together. If interrupted, check the configuration and ledger basis using doctor before resuming.
 
@@ -62,7 +64,7 @@ Experimental · No third-party runtime dependencies · No outbound service calls
 
 ## Start here
 
-Use **Node 24 LTS**. Hook execution and ledger commands require built-in node:sqlite (Node 22.13+ on the 22 line, or 24+ recommended). Node 20 remains supported for offline scan and replay without SQLite decision matching. Do not upgrade an active Node 20 hook in place. Keep v0.4 until you can switch runtimes.
+Use **Node 24 LTS**. Hook execution and ledger commands require built-in node:sqlite (Node 22.13+ on the 22 line, or 24+ recommended). Node 20 remains supported for offline scan and replay without SQLite decision matching. Do not upgrade an active Node 20 hook in place.
 
 From the extracted directory run:
 
@@ -74,7 +76,7 @@ node cli.cjs scan --desktop --all --share-safe
 
 Open the timestamped HTML file printed by scan. When decision matching is unavailable the JSON admission, rejection and unmatched counts are null. The CSV leaves those entries blank. The demo uses fabricated events, dates and prices. It does not modify project settings. Scan defaults to ~/.claude/projects or CLAUDE_CONFIG_DIR/projects. On Windows --desktop discovers nested Claude and Claude-3p local-agent-mode-sessions directories. Explicit JSONL files and directories also work. The default window is 30 rolling days. Use --days 14 or --all (includes undated records). Replay uses the same engine without writing HTML.
 
-## Health checks in 0.7.3
+## Health checks
 
 Use an absolute BRAKE_HOME on a trusted filesystem. Existing relative configurations must point to the original state directory before restarting. Back up first. Windows transcript keys now fold case. A changed key can cause a first reread. Daily message maxima still deduplicate usage.
 
@@ -84,15 +86,7 @@ Use an absolute BRAKE_HOME on a trusted filesystem. Existing relative configurat
 - Scan and replay use read-only ledger access when available. They can write reports, a local fingerprint key and optional caches. A damaged ledger disables decision matching. Raw audit lines over 8 MiB are skipped with an oversized count. Desktop discovery checks up to eight levels. Daily observed tokens include input, output, cache reads and cache creation at equal weight. Choose dailyEstimatedUSD with exact rates for cost estimates.
 - Hook failures before startup, missing client events and timeouts can still leave gaps. Use a provider-side spending limit.
 
-## Upgrade from 0.7.1
-
-Stop hooks and back up the entire private state directory before running any ledger command. The first open upgrades SQLite schema 1 to 2. Older versions require the saved copy for rollback. Reinstall and restart Claude Code to register PostToolUse for delegation tools, Stop and SubagentStop. Check /hooks and doctor --live. The new samplers are experimental. They only read transcripts with observed usage rules enabled. Slots created before the upgrade lack input digests. New slots bind retries to the original tool and canonical input with a local HMAC.
-
-## Upgrade from 0.4
-
-1. Stop old hooks and sessions. Keep the old checkout and a private copy of the whole state directory. It defaults to ~/.tokenbrake and can be overridden with BRAKE_HOME. Use a trusted local filesystem with SQLite locking.
-2. Run **node cli.cjs migrate --dry-run** to validate legacy slots and journal rows before writing. Review the file, session, grant and event counts. For existing data, run **node cli.cjs migrate --apply** once. Fresh installs do not need migration. Legacy snapshots, grants and JSONL decisions are imported in one transaction. A malformed ledger, unknown session schema or incomplete marker requires reconciliation before importing. A leftover active.lock is ignored. Older files stay untouched. An upgrade cannot reconstruct missing admissions. Legacy observed token totals may overlap the first new scan. Prefer migrating at a day boundary.
-3. Reinstall the handler using the new stable script path. Restart Claude Code and inspect /hooks. Do not run both versions against the same state. To roll back, stop hooks and point the old checkout at the saved **pre-upgrade** directory, then reinstall. Post-upgrade events are not reverse-synced.
+Older installs should review the [migration notes](CHANGELOG.md) before changing runtimes.
 
 ## Install and diagnose
 
@@ -166,7 +160,7 @@ Run **node cli.cjs limits** to locate limits.json. Copy only the rules you inten
 
 Project IDs use the nearest explicit absolute path mapping, otherwise the nearest Git root, settings root or current working directory. Daily limits span hooked sessions sharing a state directory. The burst window is global. Use an IANA timezone. Avoid reset hours skipped or repeated by daylight saving. Changing the accounting basis while active requires doctor --repair. A provider-side budget is the appropriate financial backstop.
 
-Before delegation, observed usage rules process up to two batches. Each normally reads up to 4 MiB or 2048 distinct message IDs. A single line can grow the buffer to 64 MiB. Larger lines are quarantined. Completed batches commit independently and survive interruption. Concurrent cursor advances trigger bounded retries. An unfinished JSON tail waits for the next append. Usage snapshots share per-field maxima by message ID and budget day across observed files. Reused IDs may undercount. Chart buckets use the configured timezone and reset. Session timestamps remain UTC. Audit deduplication is per session.
+Admission reads one incremental batch of up to 512 KiB and 256 distinct message IDs per attempt. Cursor conflicts can trigger retries. Longer lines wait for sampling or bootstrap. Reinstall to enable the asynchronous Stop sampler, which catches up in 4 MiB batches with up to 2048 message IDs, growing the buffer to 64 MiB for a single line. Larger lines are quarantined. Completed batches commit independently and survive interruption. Concurrent cursor advances trigger bounded retries. An unfinished JSON tail waits for the next append. Usage snapshots share per-field maxima by message ID and budget day across observed files. Reused IDs may undercount. Chart buckets use the configured timezone and reset. Session timestamps remain UTC. Audit deduplication is per session.
 
 PostToolUse, Stop and SubagentStop attempt trailing reads, including agent_transcript_path when supplied. Missing events, buffered writes after the final event, unknown client behavior, edits before the cursor tail and unvisited transcripts can leave gaps. Run these commands with hooks stopped for large or repaired files.
 
@@ -202,3 +196,12 @@ OpenAI Codex generated the implementation, tests and documentation. Independent 
 The console preview checks cursor positions and file sizes for up to 100 transcripts in the selected log source. Its pending byte count is an estimate. New files, partial writes, and undetected format changes may still affect enforcement. The preview makes no ledger or policy changes.
 
 For a known transcript with pending data, run **node cli.cjs bootstrap "/path/to/session.jsonl" --json** and preview again. A partial tail should be retried after the client finishes writing. For a damaged complete record, inspect **doctor --metering**, correct the affected source if possible, and use **bootstrap <file.jsonl> --rescan**. The bootstrap result reports known issues for the current day under the saved rules. It cannot certify proposed prices or other transcripts.
+
+## Configuration and maintenance in this build
+
+- Preview a candidate with **node cli.cjs limits --from candidate.json**. Add **--apply** to replace the four daily thresholds and the price list as a group. Omitted values in that group are cleared. Other settings remain in place. The console and this import use the same editor. Direct JSON edits become tracked once a hook reads a valid file. To turn off rules intentionally, save an empty object. Removing the file can stop delegation.
+- Price-only edits with the USD rule disabled leave call counters intact. For active USD pricing prefer the editor. For manual changes to billing days, project aliases or active USD pricing, run **doctor --json** and inspect migrationPreview. Pause hooks, back up the state directory, then use **doctor --repair** and rescan affected transcripts. Historical aliases cannot be inferred. Incomplete model history can prevent repricing. Restore the prior rules if needed.
+- A pending journal and the SQLite policy_commit record support recovery. A successful commit retains the prior and current policy in the private ledger. A conflicting outside edit blocks recovery. A missing state directory cannot be detected locally. Protect the entire folder and snapshots.
+- Strict metering can pause delegation while the client catches up. Run bootstrap on large transcripts before relying on these checks. Explicit **meteringErrorPolicy** value **warn** allows known gaps and backlog with incomplete counts. Other errors may still block. The Stop sampler depends on client support and completion. The console uses a background worker, a normalized cache and cooperative cancellation.
+- **gc 90 --backups --dry-run** previews normal GC plus settings backups older than 90 days, including the earliest one. Review before using **--apply**. That can remove your original rollback point. Backups may include credentials. On Windows check inherited folder ACLs.
+- On a trusted local disk, opt in with **BRAKE_JOURNAL=WAL** or revert with **DELETE** on a writable connection while other clients are stopped. This mode persists. Preserve sidecar files when backing up. WAL still permits only one writer. **BRAKE_BUSY_MS** accepts 100–5000 ms per lock wait, default 1500. Pause hooks before repair or heavy cleanup.
