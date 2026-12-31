@@ -75,6 +75,9 @@ def exercise(base, server):
     cli('install','1','--project','.')
     result=run_client(persist=True)
     assert result.returncode==0 and Server.denied
+    persistent=cli('history')[len(rows):]
+    print('persistent decisions',[(r['decision'],r['reason']) for r in persistent])
+    assert sorted(r['decision'] for r in persistent)==['ALLOW','DENY']
     checks=cli('doctor','--project','.','--metering')['checks']
     detail=next(c['detail'] for c in checks if c['name']=='metering')
     observed={r['event'] for r in detail['samples']}

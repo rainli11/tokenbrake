@@ -156,7 +156,15 @@ function sync(db,file,limits,now,{reset=false,full=false}={}){
   const {transaction}=require('./db.cjs')
   let conflicts=0,batches=0
   for(;;){
-    const s=observe(db,file,now,limits,reset)
+    // The client can dispatch the first hook before creating the transcript.
+    let s
+    for(let attempt=0;;attempt++){
+      try{s=observe(db,file,now,limits,reset);break}
+      catch(e){
+        if(e.code!=='ENOENT'||full||attempt===4)throw e
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,25*2**attempt)
+      }
+    }
     try{
       transaction(db,()=>{
         ensureBasis(db,limits)

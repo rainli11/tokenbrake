@@ -97,3 +97,14 @@ test('report day uses configured timezone and reset',async()=>{
   const {daily}=await require('../src/audit.cjs').audit(file,{all:true})
   assert.deepEqual(Object.keys(daily),['2026-01-02'])
 })
+
+test('client dispatch before transcript creation retries briefly',t=>{
+  const late=path.join(home,'late.jsonl')
+  let waits=0
+  t.mock.method(Atomics,'wait',()=>{waits++;fs.writeFileSync(late,line('late'))})
+  store.open(db=>{
+    const opts={dailyEstimatedUSD:5,prices:{known:[1,1,1,1]}}
+    assert.ok(budget.sync(db,late,opts,now).offset>0)
+  })
+  assert.equal(waits,1)
+})
