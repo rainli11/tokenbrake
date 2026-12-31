@@ -6,7 +6,7 @@ const {sessionKey:key}=require('./policy.cjs')
 const budget=require('./budget.cjs')
 const {desktop,projects}=require('./discovery.cjs')
 const {journal}=require('./maintenance.cjs')
-function doctor(project,repair=false,live=false){
+function doctor(project,repair=false,live=false,metering=false){
   const checks=[]
   const check=(name,status,detail)=>checks.push({name,status,detail})
   function attempt(name,fn){
@@ -26,6 +26,11 @@ function doctor(project,repair=false,live=false){
     const n=h?.command.match(/ hook (\d+) /)?.[1]
     if(obj.disableAllHooks||entries.length!==1||e.matcher!==settings.matcher||!n||h.command!==settings.config(n).hooks[0].command||h.async)
       throw Error('Missing, disabled, duplicate or stale handler. Reinstall and check /hooks.')
+    const expected=settings.handlers(n)
+    for(const name of settings.samples){
+      if(!obj.hooks[name]?.some(e=>JSON.stringify(e)===JSON.stringify(expected[name][0])))
+        check(name,'warning','Missing sampler. Reinstall to collect trailing usage.')
+    }
     check('handler','ok',Number(n))
     return {cap:Number(n),since:Math.floor(fs.statSync(file).mtimeMs),dir:path.dirname(path.dirname(file))}
   })
@@ -38,6 +43,12 @@ function doctor(project,repair=false,live=false){
     const integrity=db.prepare('PRAGMA quick_check').get().quick_check
     if(integrity!=='ok')throw Error('Integrity check failed. Preserve the database and restore a known good copy.')
     const now=Date.now()
+    if(metering){
+      const issues=db.prepare('SELECT source,day,kind,position AS byteOffset,n FROM issues ORDER BY day DESC LIMIT 100').all()
+      const cursors=db.prepare('SELECT source,offset,updated FROM cursors ORDER BY updated DESC LIMIT 100').all()
+      const samples=db.prepare("SELECT k AS event,v AS lastSeenMs FROM meta WHERE k LIKE 'sample:%'").all()
+      check('metering',issues.length?'warning':'info',{issues,cursors,samples,recovery:'Correct the source or prices, then bootstrap <file> --rescan. Use warn only if incomplete totals are acceptable.'})
+    }
     const inconsistent=db.prepare('SELECT count(*) AS n FROM sessions WHERE used<>(SELECT count(*) FROM slots WHERE session=sessions.id)').get().n
     const basis=limits&&key(JSON.stringify([limits.timezone,limits.dailyReset,limits.projectIds,limits.prices]))
     const stored=db.prepare("SELECT v FROM meta WHERE k='basis'").get()?.v
@@ -57,7 +68,7 @@ function doctor(project,repair=false,live=false){
             add.run(today,row.project)
           }
           db.prepare("UPDATE meta SET v=? WHERE k='basis'").run(basis)
-          db.exec('DELETE FROM cursors')
+          check('metering','warning','Cursors retained. Run bootstrap <file> --rescan for affected sources.')
           check('history','warning','Counters rebuilt for current day. Historical project IDs and previous cost observations retain old attribution.')
           check('basis','ok',today)
         }

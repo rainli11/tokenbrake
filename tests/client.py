@@ -47,12 +47,12 @@ def exercise(base, server):
     def cli(*args):
         return json.loads(subprocess.check_output(['node',str(app),*args,'--json'],env=env,cwd=project))
     cli('install','1','--project','.')
-    def run_client():
+    def run_client(persist=False):
         Server.issued = Server.denied = False
         Server.count = 0
         return subprocess.run([str(exe),'-p','Use Agent twice to reply OK','--model','sonnet',
          '--setting-sources','local','--tools','Agent','--max-turns','4',
-         '--no-session-persistence','--debug-file',str(base/'debug.log')],
+         *([] if persist else ['--no-session-persistence']),'--debug-file',str(base/'debug.log')],
          env=env,cwd=project,stdin=subprocess.DEVNULL,capture_output=True,timeout=60)
     result=run_client()
     rows=cli('history')
@@ -71,6 +71,17 @@ def exercise(base, server):
     assert cli('history')==rows
     print('PASS: post-uninstall run produced no new decisions or denial')
     assert not json.loads((project/'.claude/settings.local.json').read_text()).get('hooks')
+    (base/'state'/'limits.json').write_text('{"dailyObservedTokens":10000000}')
+    cli('install','1','--project','.')
+    result=run_client(persist=True)
+    assert result.returncode==0 and Server.denied
+    checks=cli('doctor','--project','.','--metering')['checks']
+    detail=next(c['detail'] for c in checks if c['name']=='metering')
+    observed={r['event'] for r in detail['samples']}
+    print('Observed client events',sorted(observed))
+    assert 'sample:Stop' in observed and 'sample:PostToolUse' in observed
+    assert any(r['offset']>0 for r in detail['cursors'])
+    cli('uninstall','--project','.')
 
 base=pathlib.Path.cwd()/('fixture-'+uuid.uuid4().hex)
 base.mkdir()

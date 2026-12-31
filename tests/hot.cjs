@@ -8,6 +8,9 @@ try{
  for(let i=0;i<40;i++)fs.appendFileSync(file,row.repeat(1000))
  fs.writeFileSync(budget.file,'{"dailyObservedTokens":1000}')
  db.write(c=>c.exec("WITH RECURSIVE rows(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM rows WHERE n<100000) INSERT INTO events SELECT "+time+",'s',n,'p','Task','DENY','test',1,'p',0 FROM rows"))
+ const start=performance.now()
+ db.open(c=>budget.sync(c,file,budget.load(),time,{full:true}))
+ console.log({bootstrapMs:performance.now()-start})
  const times=[]
  for(let i=0;i<=40;i++){
    const begin=performance.now()

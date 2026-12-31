@@ -1,6 +1,6 @@
 const fs=require('node:fs'),path=require('node:path')
 const {cap}=require('./policy.cjs')
-const state=require('./state.cjs'), settings=require('./settings.cjs')
+const settings=require('./settings.cjs')
 const {doctor}=require('./doctor.cjs')
 const history=require('./history.cjs')
 const maintenance=require('./maintenance.cjs')
@@ -8,7 +8,7 @@ const help=`TokenBrake • Agent/Task limits and optional observed-usage cutoffs
   scan [path | --desktop | --demo] [days] [--all] [--cap N] [--names] [--cache] [--follow-symlinks]
   replay <path> [cap] [--days N | --all]
   install [cap] | uninstall | restore (--original | --id FILE) | backups [--project DIR] [--dry-run]
-  doctor [--project DIR] [--live] [--repair] | config [cap] | status | grant <session> <1-99>
+  bootstrap <file.jsonl> [--rescan] | doctor [--metering] [--project DIR] [--live] [--repair] | config [cap] | status | grant <session> <1-99>
   migrate [--apply] | gc [days] [--dry-run | --apply] | limits | history [days] | clean [days] [--apply] | demo | help
 Add --json for machine output or scan --share-safe for redacted reports.\nDefault cap 2 (1–99), window 30 days. Use --all for undated logs.`
 function positive(v){
@@ -22,11 +22,11 @@ module.exports=async function main(cmd,args){
   args=args.filter(a=>a!=='--json')
   if(['status','history','scan'].includes(cmd)&&!args.includes('--demo'))maintenance.scheduled()
   const opt={},pos=[]
-  const allowed={
+  const allowed={meter:['--tokenbrake-v2'],
     scan:['--share-safe','--names','--all','--cache','--follow-symlinks','--days','--cap'],
     replay:['--days','--all','--cap','--cache','--follow-symlinks'],
     install:['--project','--dry-run'],uninstall:['--project','--dry-run'],restore:['--project','--dry-run','--id','--original'],backups:['--project'],
-    doctor:['--project','--repair','--live'],clean:['--apply'],gc:['--apply','--dry-run'],migrate:['--apply','--dry-run']
+    bootstrap:['--rescan'],doctor:['--metering','--project','--repair','--live'],clean:['--apply'],gc:['--apply','--dry-run'],migrate:['--apply','--dry-run']
   }
   for(let i=0;i<args.length;i++){
     const a=args[i]
@@ -38,23 +38,20 @@ module.exports=async function main(cmd,args){
       opt[a]=args[i]
     }
   }
+  if(cmd==='scan'&&pos.length===1&&/^\d+$/.test(pos[0]))pos.unshift(undefined)
   const [arg,value]=pos
-  if(pos.length>({scan:2,replay:2,grant:2,config:1,install:1,clean:1,gc:1,history:1}[cmd]||0))throw Error(help)
+  if(pos.length>({bootstrap:1,scan:2,replay:2,grant:2,config:1,install:1,clean:1,gc:1,history:1}[cmd]||0))throw Error(help)
   if(cmd==='scan'||cmd==='replay'){
     const scan=cmd==='scan'
     if(!scan&&!arg)throw Error(help)
     const days=positive(opt['--days']??(scan?value:undefined)??30)
     const limit=cap(opt['--cap']??(scan?undefined:value))
-    const result=await require('./audit.cjs').audit(arg,{days,limit,all:opt['--all'],names:opt['--names'],follow:opt['--follow-symlinks'],cache:opt['--cache']})
-    if(opt['--share-safe']){
-      result.daily={}
-      result.alerts=[]
-      result.rows.forEach((r,i)=>Object.assign(r,{id:'row-'+(i+1),project:'hidden',first:null,last:null,patterns:[]}))
-    }
+    let result=await require('./audit.cjs').audit(arg,{days,limit,all:opt['--all'],names:opt['--names'],follow:opt['--follow-symlinks'],cache:opt['--cache']})
+    if(opt['--share-safe'])result=require('./report.cjs').redact(result)
     const {rows,...stats}=result
     const summary={...stats,sessions:rows.length,requests:rows.reduce((n,r)=>n+r.calls,0),over:rows.reduce((n,r)=>n+r.over,0)}
     const file=scan?require('./report.cjs').report(result):undefined
-    if(json)emit({...summary,rows,file})
+    if(json)emit({...summary,rows,file:result.shared?path.basename(file):file})
     else{
       console.table(rows.slice(0,10).map(({id,messages,calls,over,total})=>({id,messages,calls,over,total})))
       console.log(JSON.stringify(summary))
@@ -78,11 +75,11 @@ module.exports=async function main(cmd,args){
     if(json)emit({messages})
     return
   }
-  if(cmd==='config')return console.log(JSON.stringify({hooks:{PreToolUse:[settings.config(arg)]}},null,2))
+  if(cmd==='config')return console.log(JSON.stringify({hooks:settings.handlers(arg)},null,2))
   if(cmd==='doctor'){
-    const result=doctor(opt['--project'],opt['--repair'],opt['--live'])
+    const result=doctor(opt['--project'],opt['--repair'],opt['--live'],opt['--metering'])
     if(!result.ok)process.exitCode=1
-    return emit(json?result:result.checks)
+    return emit(json?result:opt['--metering']?JSON.stringify(result.checks,null,2):result.checks)
   }
   if(cmd==='grant'&&json)throw Error('Grant requires interactive mode')
   if(cmd==='grant')return emit(await history.grant(arg,value))
@@ -96,11 +93,34 @@ module.exports=async function main(cmd,args){
   if(cmd==='status')return emit(history.status())
   if(cmd==='demo'){
     const demo=[]
-    const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'brake-'))
-    try{
-      for(let i=1;i<=5;i++)demo.push({request:i,result:state.reserve({session_id:'demo',tool_use_id:String(i)},2,dir)?'PASS':'BLOCKED'})
-      emit(demo)
-    }finally{fs.rmSync(dir,{recursive:true})}
+    for(let i=1;i<=5;i++){
+      const event={session_id:'demo',tool_name:require('./policy.cjs').tools[0],tool_use_id:String(i)}
+      demo.push({request:i,result:history.record(event,2)?'BLOCKED':'PASS'})
+    }
+    return emit(demo)
+  }
+  if(cmd==='bootstrap'||cmd==='meter'){
+    const budget=require('./budget.cjs'),limits=budget.load(),store=require('./db.cjs')
+    if(cmd==='bootstrap'){
+      if(!arg)throw Error('Specify a transcript.jsonl file')
+      return emit(store.open(db=>budget.sync(db,path.resolve(arg),limits,Date.now(),{full:true,reset:!!opt['--rescan']})))
+    }
+    const raw=fs.readFileSync(0,'utf8')
+    if(!limits.dailyObservedTokens&&!limits.dailyEstimatedUSD)return
+    const event=JSON.parse(raw)
+    if(!settings.samples.includes(event.hook_event_name))throw Error('Unsupported metering event')
+    const files=new Set([event.transcript_path,event.agent_transcript_path].filter(Boolean))
+    if(!files.size)throw Error('Missing transcript path')
+    for(const file of files){
+      try{
+        const r=store.open(db=>budget.sync(db,file,limits,Date.now()))
+        store.write(db=>db.prepare('INSERT OR REPLACE INTO meta VALUES(?,?)').run('sample:'+event.hook_event_name,String(Date.now())))
+        if(r.more)console.error('Incomplete usage. Run bootstrap <file>.')
+      }catch(e){
+        console.error('Usage sampling failed:',e.code||e.message)
+        process.exitCode=1
+      }
+    }
     return
   }
   throw Error(help)

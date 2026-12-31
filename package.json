@@ -1,6 +1,6 @@
 {
   "name": "tokenbrake",
-  "version": "0.7.1-alpha.1",
+  "version": "0.7.2-alpha.1",
   "description": "Audit Claude Code logs locally and cap delegation per session",
   "license": "MIT",
   "bin": {
@@ -19,7 +19,7 @@
     "dashboard.png"
   ],
   "scripts": {
-    "test": "node --test tests/unit.cjs tests/regression.cjs tests/budget.cjs tests/view.cjs tests/ledger.cjs",
+    "test": "node --test tests/unit.cjs tests/regression.cjs tests/budget.cjs tests/view.cjs tests/ledger.cjs tests/meter.cjs",
     "perf": "node --max-old-space-size=128 tests/perf.cjs",
     "hot": "node tests/hot.cjs"
   }

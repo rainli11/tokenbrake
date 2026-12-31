@@ -9,7 +9,10 @@ const {doctor}=require('../src/doctor.cjs')
 const event=i=>({tool_name:'Agent',session_id:'a',tool_use_id:String(i),hook_event_name:'PreToolUse',permission_mode:'default',cwd:dir,transcript_path:path.join(dir,'test.jsonl')})
 test('legacy slot import, stale lock ignored and second migration refused',()=>{
   const state=require('../src/state.cjs')
-  state.reserve(event(1),2)
+  const {hash,sessionKey}=require('../src/policy.cjs')
+  const folder=path.join(state.root,sessionKey('a'))
+  fs.mkdirSync(folder,{recursive:true})
+  fs.writeFileSync(path.join(folder,'slot-1'),hash('1'))
   fs.mkdirSync(path.join(dir,'history','active.lock'),{recursive:true})
   const log=path.join(dir,'history','2026-01-01.jsonl')
   const entry={tool:'Agent',time:Date.now()-10*86400000,session:'a'.repeat(16),request:'b'.repeat(16),project:'c'.repeat(16),decision:'ALLOW'}

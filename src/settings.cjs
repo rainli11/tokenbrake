@@ -1,13 +1,25 @@
 const fs=require('node:fs'),path=require('node:path')
 const {cap,sessionKey}=require('./policy.cjs')
 const {home,mkdir}=require('./state.cjs')
-const matcher='^(Agent|Task)$'
+const {matcher}=require('./policy.cjs')
 const cli=path.resolve(__dirname,'../cli.cjs')
 function config(limit){
   const paths=[process.execPath,cli].map(p=>p.replaceAll('\\','/'))
   if(paths.some(p=>/["$%!`\r\n]/.test(p)))throw Error('Use a simple installation path')
   const command='"'+paths[0]+'" "'+paths[1]+'" hook '+cap(limit)+' --tokenbrake-v2 || exit 2'
   return {matcher,hooks:[{type:'command',command}]}
+}
+const samples=['PostToolUse','Stop','SubagentStop']
+function handlers(limit){
+  const pre=config(limit)
+  const command=pre.hooks[0].command.split('" hook ')[0]+'" meter --tokenbrake-v2'
+  const hooks={PreToolUse:[pre]}
+  for(const name of samples){
+    const entry={hooks:[{type:'command',command}]}
+    if(name==='PostToolUse')entry.matcher=matcher
+    hooks[name]=[entry]
+  }
+  return hooks
 }
 function locate(project){
   let dir=path.resolve(project||'.')
@@ -38,6 +50,23 @@ const owned=h=>h?.type==='command'&&typeof h.command==='string'&&
 function plan(raw,file,action,limit){
   const settings=parse(raw,file),next=[],removed=[]
   settings.hooks??={}
+  for(const name of samples){
+    const entries=settings.hooks[name]??[]
+    if(!Array.isArray(entries))throw Error(file+': invalid '+name)
+    const kept=[]
+    for(const e of entries){
+      if(!Array.isArray(e?.hooks)){kept.push(e);continue}
+      const hooks=e.hooks.filter(h=>!(h?.type==='command'&&/^"[^"]*\/node(?:\.exe)?" "[^"]+\/cli\.cjs" meter --tokenbrake-v2$/.test(h.command)))
+      if(hooks.length===e.hooks.length)kept.push(e)
+      else{
+        removed.push(e)
+        if(hooks.length)kept.push({...e,hooks})
+      }
+    }
+    if(action==='install')kept.push(...handlers(limit)[name])
+    if(kept.length)settings.hooks[name]=kept
+    else delete settings.hooks[name]
+  }
   for(const entry of settings.hooks.PreToolUse||[]){
     if(entry?.matcher!==matcher||!Array.isArray(entry?.hooks)){next.push(entry);continue}
     const keep=entry.hooks.filter(h=>!owned(h))
@@ -94,4 +123,4 @@ function edit(action,limit,project,dry,selection){
   }finally{fs.rmSync(tmp,{force:true})}
   console.log('Restart Claude Code and check /hooks.')
 }
-module.exports={config,locate,parse,owned,plan,edit,matcher}
+module.exports={samples,handlers,config,locate,parse,owned,plan,edit,matcher}

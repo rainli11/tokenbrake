@@ -16,27 +16,18 @@ test('tool filtering precedes cap validation',()=>{
   assert.equal(hook('{"tool_name":"Read"}','abc'),undefined)
   assert.match(hook('{"tool_name":"Agent","session_id":"a","tool_use_id":"1"}','abc'),/verify/)
   assert.equal(hook('bad',1),undefined)
-  assert.match(hook('bad',1,undefined,true),/verify/)
+  assert.match(hook('bad',1,true),/verify/)
 })
 test('caps and extras',()=>{
   for(const n of [0,-1,'',100,'a'])assert.throws(()=>cap(n))
   assert.deepEqual(decide(5,2,1),{limit:3,over:2})
 })
-test('bounded denials and unknown state version',t=>{
-  const dir=temp(t)
-  const call=i=>hook(JSON.stringify({tool_name:'Task',session_id:'s',tool_use_id:String(i)}),1,dir)
-  assert.equal(call(0),undefined)
-  for(let i=1;i<=300;i++)assert.match(call(i),/limit reached/)
-  const session=path.join(dir,fs.readdirSync(dir)[0])
-  assert.ok(fs.readdirSync(session).length<=258)
-  fs.writeFileSync(path.join(session,'version'),'99')
-  assert.match(call(0),/verify/)
-})
 test('invalid settings fail without replacement',()=>{
   for(const raw of ['{','null','{"hooks":{"PreToolUse":false}}'])assert.throws(()=>plan(raw,'settings.local.json','install',1),/settings.local.json/)
 })
 test('migration and removal preserve unrelated hooks',()=>{
-  const data=plan(null,'f','install',1).replace('v2','v1')
+  const {PreToolUse}=JSON.parse(plan(null,'f','install',1)).hooks
+  const data=JSON.stringify({hooks:{PreToolUse}}).replace('v2','v1')
   assert.equal(JSON.parse(plan(data,'f','install',2)).hooks.PreToolUse.length,1)
   assert.deepEqual(JSON.parse(plan(data,'f','uninstall')),{})
 })

@@ -9,7 +9,6 @@ CREATE TABLE events(time INTEGER,session TEXT,request TEXT,project TEXT,tool TEX
 CREATE INDEX timeline ON events(time);
 CREATE INDEX byProject ON events(project,time);
 CREATE INDEX burst ON events(time) WHERE decision='ALLOW';
-CREATE INDEX retry ON events(session,request,time) WHERE decision='ALLOW';
 CREATE TABLE totals(day INTEGER,project TEXT,n INTEGER,PRIMARY KEY(day,project));
 CREATE TABLE cursors(source TEXT PRIMARY KEY,offset INTEGER,stamp TEXT,tail TEXT,updated INTEGER);
 CREATE TABLE usage(day INTEGER,msg TEXT,a INTEGER,b INTEGER,c INTEGER,d INTEGER,usd REAL,PRIMARY KEY(day,msg));
@@ -35,6 +34,9 @@ function legacy(){
 }
 function open(fn,{migration=false}={}){
   if(!process.getBuiltinModule?.('node:sqlite'))throw Error('Live features need Node 22.13+ with node:sqlite. Use Node 24 LTS.')
+  for(const p of [home,file]){
+    if(fs.lstatSync(p,{throwIfNoEntry:false})?.isSymbolicLink())throw Error('Refusing linked ledger or state directory')
+  }
   mkdir(home)
   if(!fs.existsSync(file)){
     try{fs.closeSync(fs.openSync(file,'wx',0o600))}catch(e){if(e.code!=='EEXIST')throw e}
@@ -49,9 +51,21 @@ function open(fn,{migration=false}={}){
       db.exec(schema)
       if(migration)db.exec("INSERT INTO meta VALUES ('migration','pending')")
     })
-    if(version()!==1)throw Error('Unsupported ledger schema')
+    if(version()===1)transaction(db,()=>{
+      if(version()!==1)return
+      db.exec(`
+        DROP INDEX IF EXISTS retry;
+        CREATE TABLE identities(session TEXT,request TEXT,digest TEXT,PRIMARY KEY(session,request));
+        CREATE TABLE issues(source TEXT,day INTEGER,kind TEXT,position INTEGER,n INTEGER,PRIMARY KEY(source,day,kind));
+        CREATE INDEX issueDay ON issues(day);
+        PRAGMA user_version=2;`)
+    })
+    if(version()!==2)throw Error('Unsupported ledger schema')
     if(!migration&&db.prepare("SELECT 1 FROM meta WHERE k='migration' AND v='pending'").get())throw Error('Migration incomplete. Run migrate --apply.')
     return fn(db)
+  }catch(e){
+    if(e.errcode===5||e.errcode===6)throw Object.assign(Error('Ledger busy. Retry after maintenance finishes.'),{code:'BUSY'})
+    throw e
   }finally{db.close()}
 }
 const write=fn=>open(db=>transaction(db,fn))

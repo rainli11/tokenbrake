@@ -38,7 +38,7 @@ function normalize(r){
   const tools=[]
   for(const t of Array.isArray(m?.content)?m.content:[]){
     if(t?.type!=='tool_use'||typeof t.id!=='string'||!t.id)continue
-    const name=['Agent','Task','Read','Write','Edit','Bash','Glob','Grep','WebFetch','WebSearch'].includes(t.name)?t.name:'Other'
+    const name=[...require('./policy.cjs').tools,'Read','Write','Edit','Bash','Glob','Grep','WebFetch','WebSearch'].includes(t.name)?t.name:'Other'
     tools.push([key(t.id),name,t.input==null?null:fingerprint(canonical([t.name,t.input]))])
   }
   const msg=typeof m?.id==='string'&&m.id?key(m.id):null

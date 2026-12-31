@@ -47,6 +47,38 @@ try:
   assert sum(b'globalDailyCalls' in r for r in results)==9
  check_global_budget()
  import datetime
+ def check_meter():
+  folder=d/'meter space'
+  folder.mkdir()
+  env=dict(os.environ,BRAKE_HOME=str(folder))
+  file=folder/'shared.jsonl'
+  file.touch()
+  cfg=folder/'limits.json'
+  cfg.write_text('{"dailyObservedTokens":10000}')
+  import threading
+  writer=threading.Lock()
+  def attempt(i):
+   row=dict(type='assistant',sessionId='x',timestamp=datetime.datetime.now(datetime.timezone.utc).isoformat(),message=dict(id=str(i),usage=dict(input_tokens=1)))
+   with writer, file.open('ab') as out: out.write((json.dumps(row)+'\n').encode())
+   event=dict(session_id='x',tool_name='Agent',tool_use_id=str(i),transcript_path=str(file))
+   return subprocess.check_output(['node',str(app),'hook','40'],env=env,input=json.dumps(event).encode())
+  with cf.ThreadPoolExecutor(32) as pool:
+   results=list(pool.map(attempt,range(32)))
+  assert not any(results),results
+  for name in ['Stop','SubagentStop','PostToolUse']:
+   event=dict(hook_event_name=name,transcript_path=str(file))
+   subprocess.run(['node',str(app),'meter','--tokenbrake-v2'],env=env,input=json.dumps(event).encode(),check=True)
+  import sqlite3
+  with sqlite3.connect(folder/'ledger.sqlite') as conn:
+   tokens=conn.execute('select sum(tokens) from volume').fetchone()[0]
+  conn.close()
+  assert tokens==32,tokens
+  cfg.write_text('{')
+  for args in [('history',),('status',),('scan',str(file))]:
+   json.loads(subprocess.check_output(['node',str(app),*args,'--json'],env=env))
+  file.unlink()
+  print('PASS 32 concurrent growing transcript and damaged limits')
+ check_meter()
  cfg=d/'.claude'/'settings.local.json'
  cfg.parent.mkdir()
  (d/'.git').mkdir()
@@ -72,7 +104,7 @@ try:
  record['message']['usage']['output_tokens']=777
  (d/'log.jsonl').write_text(first+'\n'+json.dumps(record)+'\n'+'oops\n')
  subprocess.check_call(['node',str(app),'scan','.'],cwd=d,env=dict(os.environ,BRAKE_HOME=str(d)))
- html=next(d.glob('*.html')).read_text(encoding='utf8')
+ html=next((d/'reports').glob('*.html')).read_text(encoding='utf8')
  assert '"output":777' in html and '"input":2160' in html
  assert 'SECRET TEST' not in html and '"calls":1' in html and '"skipped":1' in html
  for mode in ['scan','replay']:
@@ -86,6 +118,8 @@ try:
  share=json.loads(subprocess.check_output(['node',str(app),'scan','.','--share-safe','--json'],cwd=d,env=dict(os.environ,BRAKE_HOME=str(d))))
  assert share['rows'][0]['id']=='row-1' and not share['rows'][0]['patterns']
  assert share['rows'][0]['last'] is None and share['rows'][0]['project']=='hidden'
+ assert 'forecastUSD' not in share and 'avg' not in share and 'estimatedUSD' not in share['rows'][0]
+ assert 'SECRET TEST' not in (d/'reports'/share['file']).read_text()
  assert key in run('status','--json')
  # Abrupt termination with an open write transaction must not strand a lock or slot.
  child=subprocess.run(['node','-e',"""const db=require('./src/db.cjs');db.write(c=>{c.exec('UPDATE sessions SET used=999');process.exit(77)})"""],cwd=app.parent,env=dict(os.environ,BRAKE_HOME=str(d)))

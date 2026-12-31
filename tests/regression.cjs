@@ -3,26 +3,9 @@ const fs=require('node:fs'),path=require('node:path')
 const home=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'brake-regression-'))
 process.env.BRAKE_HOME=home
 test.after(()=>fs.rmSync(home,{recursive:true}))
-const state=require('../src/state.cjs'),{audit}=require('../src/audit.cjs')
+const {audit}=require('../src/audit.cjs')
 const {edit,plan}=require('../src/settings.cjs')
 const {sessionKey}=require('../src/policy.cjs')
-const event=(id,s='a')=>({session_id:s,tool_name:'Agent',tool_use_id:String(id)})
-test('committed slot survives EBUSY and temporary files never count',t=>{
-  assert.ok(state.reserve(event(1),2))
-  const mock=t.mock.method(fs,'unlinkSync',()=>{throw Object.assign(Error(),{code:'EBUSY'})})
-  try{assert.ok(state.reserve(event(2),2))}finally{mock.mock.restore()}
-  assert.equal(state.reserve(event(3),2),false)
-  const [row]=state.list()
-  assert.equal(row.used,2)
-  assert.equal(row.pending,1)
-  const broken=path.join(state.root,'0123456789abcdef')
-  fs.mkdirSync(broken)
-  fs.writeFileSync(path.join(broken,'version'),'99')
-  assert.equal(state.list().length,1)
-  state.clean(0,true)
-  assert.ok(fs.existsSync(broken))
-  assert.ok(!fs.existsSync(path.join(state.root,row.session)))
-})
 test('restore is explicit, stable and preserves other settings',()=>{
   const project=path.join(home,'project')
   fs.mkdirSync(project)
@@ -54,13 +37,6 @@ test('canonical fingerprints and corrupt cache recovery',async()=>{
   assert.equal((await audit(file,{...opt,names:true})).rows[0].project,'example')
 })
 
-test('confirmed grant only touches the requested healthy session',async t=>{
-  state.reserve(event(9,'grant'),1)
-  const id=sessionKey('grant')
-  t.mock.method(require('node:readline/promises'),'createInterface',()=>({question:async()=>'GRANT',close(){}}))
-  await state.grant(id,2,{isTTY:true},{isTTY:true})
-  assert.equal(state.inspect(id).extra,2)
-})
 test('desktop discovery and optional symlink traversal',async t=>{
   const old=process.env.LOCALAPPDATA
   process.env.LOCALAPPDATA=home

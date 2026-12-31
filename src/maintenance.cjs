@@ -42,7 +42,7 @@ function migrate(apply){
         let r
         try{r=JSON.parse(line)}catch{throw Error('Invalid legacy JSON at '+name+':'+number)}
         info.events++
-        if(!r||!['Agent','Task'].includes(r.tool)||!['ALLOW','RETRY','DENY'].includes(r.decision)||!Number.isSafeInteger(r.time)||
+        if(!r||!require('./policy.cjs').isDelegationTool(r.tool)||!['ALLOW','RETRY','DENY'].includes(r.decision)||!Number.isSafeInteger(r.time)||
           ![r.session,r.request,r.project].every(k=>/^[a-f0-9]{16}$/.test(k)))throw Error('Invalid legacy record at '+name+':'+number)
         const d=clock(r.time)
         if(!db)continue
@@ -71,12 +71,13 @@ function gc(days,apply,sessionsOnly=false){
       summary[table]=rows
       if(apply&&rows)db.prepare('DELETE FROM '+table+' WHERE '+filter).run(value)
     }
+    cleanup('identities','session IN (SELECT id FROM sessions WHERE updated<?)',cut)
     cleanup('slots','session IN (SELECT id FROM sessions WHERE updated<?)',cut)
     cleanup('sessions','updated<?',cut)
     if(!sessionsOnly){
       cleanup('events','time<?',cut)
       cleanup('cursors','updated<?',cut)
-      for(const table of ['totals','volume','usage'])cleanup(table,'day<?',Math.floor(cut/store.DAY)-1)
+      for(const table of ['totals','volume','usage','issues'])cleanup(table,'day<?',Math.floor(cut/store.DAY)-1)
     }
     return summary
   })
@@ -102,7 +103,7 @@ function gc(days,apply,sessionsOnly=false){
   return result
 }
 function scheduled(){
-  if(!budget.load().autoGC||!fs.existsSync(store.file))return
+  if(!budget.readOnly().autoGC||!fs.existsSync(store.file))return
   const last=store.open(db=>db.prepare("SELECT v FROM meta WHERE k='lastGC'").get())
   if(last&&Date.now()-Number(last.v)<store.DAY)return
   gc(90,true)

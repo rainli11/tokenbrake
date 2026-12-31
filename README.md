@@ -1,6 +1,6 @@
-# TokenBrake 0.7.1-alpha.1
+# TokenBrake 0.7.2-alpha.1
 
-Local Claude Code delegation controls and transcript audits. Limit Agent and Task calls per session, project, day or burst. Optionally stop **future delegations** based on observed token volume or estimated API-equivalent cost. Running work can still exceed a limit. An agent with shell access can remove its own hook or alter its state.
+Local Claude Code delegation controls and transcript audits. Limit Agent and Task calls per session, project, day or burst. Optionally stop **future delegations** based on observed token volume or estimated API-equivalent cost. A new session resets the session cap. A single call can exhaust a budget. Workflow, direct API calls and running work are outside this guardrail. An agent with shell access can remove its own hook or alter its state.
 
 Experimental · No third-party runtime dependencies · No network calls in the product
 
@@ -19,6 +19,10 @@ node cli.cjs scan --desktop --all --share-safe
 ~~~
 
 Open the timestamped HTML file printed by scan. The demo uses fabricated events, dates and prices. It does not modify project settings. Scan defaults to ~/.claude/projects or CLAUDE_CONFIG_DIR/projects. On Windows --desktop discovers nested Claude and Claude-3p local-agent-mode-sessions directories. Explicit JSONL files and directories also work. The default window is 30 rolling days. Use --days 14 or --all (includes undated records). Replay uses the same engine without writing HTML.
+
+## Upgrade from 0.7.1
+
+Stop hooks and back up the entire private state directory before running any ledger command. The first open upgrades SQLite schema 1 to 2. Older versions require the saved copy for rollback. Reinstall and restart Claude Code to register PostToolUse for delegation tools, Stop and SubagentStop. Check /hooks and doctor --live. The new samplers are experimental. They only read transcripts with observed usage rules enabled. Slots created before the upgrade lack input digests. New slots bind retries to the original tool and canonical input with a local HMAC.
 
 ## Upgrade from 0.4
 
@@ -53,7 +57,7 @@ python tests/client.py "/path/to/claude"
 
 The test runs the installed command hook, without sending a paid model request. The fixture uses isolated settings and a temporary working directory. A restricted Windows sandbox blocked Git Bash on our development machine. Claude exited successfully despite an empty ledger there. Always check local evidence. CI does not establish behavior in every desktop client, sandbox, fork or resumed subagent.
 
-- **doctor --repair** makes a SQLite snapshot, rebuilds session counts from slots and reindexes. After changing timezone, reset, price table or project mapping it also rebuilds current-day call counts and resets transcript cursors. Run with hooks stopped. Historical project hashes cannot be remapped. Prior usage may retain old attribution. It never discards an unreadable ledger.
+- **doctor --repair** makes a SQLite snapshot, rebuilds session counts from slots and reindexes. After changing timezone, reset, price table or project mapping it also rebuilds current-day call counts and preserves transcript cursors. Run with hooks stopped. Historical project hashes cannot be remapped. Prior usage may retain old attribution. It never discards an unreadable ledger.
 - **config 2** prints a handler for manual merging. Install edits strict .claude/settings.local.json and preserves other handlers. Use **backups --project .** to list versions. **restore --original** selects the earliest available backup. **restore --id FILE --dry-run** previews a managed-cap change. Remove --dry-run to apply. Only managed settings are restored. Earliest records from older installations may postdate first use.
 - **grant** accepts 1–99 extra session admissions and requires typed confirmation on a TTY. It does not lift shared limits or authenticate the human. Session IDs and tool IDs are hashed. Admitted retries share the original slot while retained. Downstream errors do not refund an admission.
 - The CLI uses --json for scan, replay, doctor, status, history, limits, migration and maintenance. Diagnostics go to stderr. Check exit status for partial scans and unhealthy checks. Grant is interactive only.
@@ -79,7 +83,19 @@ Run **node cli.cjs limits** to locate limits.json. Copy only the rules you inten
 
 Project IDs use the nearest explicit absolute path mapping, otherwise the nearest Git root, settings root or current working directory. Daily limits span hooked sessions sharing a state directory. The burst window is global. Use an IANA timezone. Avoid reset hours skipped or repeated by daylight saving. Changing the accounting basis while active requires doctor --repair. A provider-side budget is the appropriate financial backstop.
 
-Usage rules inspect the current transcript before delegation. The cursor tracks file identity, byte position and a tail check. Appends are incremental, rotation and truncation trigger rereads. Identical message IDs share daily per-field maxima across observed transcripts to reduce fork duplication. Unrelated reused IDs can undercount. A missing transcript, malformed record, undated usage, missing price under a USD rule or a backlog over 64 MiB can block a request. Missing usage, partial writes, edits before the checked tail and unvisited sessions limit accuracy. A cold transcript can still be expensive. The clock used for charts is UTC regardless of enforcement settings.
+Before delegation, observed usage rules process up to two batches. Each normally reads up to 4 MiB or 2048 distinct message IDs. A single line can grow the buffer to 64 MiB. Larger lines are quarantined. Completed batches commit independently and survive interruption. Concurrent cursor advances trigger bounded retries. An unfinished JSON tail waits for the next append. Usage snapshots share per-field maxima by message ID and budget day across observed files. Reused IDs may undercount. Chart buckets use the configured timezone and reset. Session timestamps remain UTC. Audit deduplication is per session.
+
+PostToolUse, Stop and SubagentStop attempt trailing reads, including agent_transcript_path when supplied. Missing events, buffered writes after the final event, unknown client behavior, edits before the cursor tail and unvisited transcripts can leave gaps. Run these commands with hooks stopped for large or repaired files.
+
+~~~sh
+node cli.cjs doctor --metering --json
+node cli.cjs bootstrap /absolute/path/to/transcript.jsonl
+node cli.cjs bootstrap /absolute/path/to/transcript.jsonl --rescan
+~~~
+
+Bootstrap resumes from the last committed batch and returns the source hash and offset. Compare these with doctor. With a backlog the next new request can be denied until catch-up. Default meteringErrorPolicy is **strict**. Completed malformed lines, missing timestamps or IDs, and missing prices under a USD threshold advance the cursor but block new requests for the affected source and day. Doctor lists the first byte offset by issue type. Correct the file or price table, run doctor --repair for policy changes, then use --rescan to clear and reevaluate that source. Rescans retain previously observed maxima and cannot reverse deleted usage or reassign old day buckets. Setting "meteringErrorPolicy": "warn" accepts incomplete totals while recording gaps. Missing files still block. Admitted retries skip transcript checks.
+
+Invalid limits disable optional cleanup and pricing for read-only diagnostics with a warning. Enforcement still refuses invalid configuration. Reports go to BRAKE_HOME/reports (default ~/.tokenbrake/reports). Shared JSON returns only the report basename. Use scan 14 for a 14-day scan or ./14 for a directory named 14.
 
 Reports show raw component counts and the priced portion. A forecast extrapolates the recent mean of up to seven active days to 30 active days. Missing model prices suppress it. An orange warning marks raw daily volume over twice the preceding mean with at least three active comparison days. Estimates omit subscription terms, tiered discounts and provider-specific pricing. They are not invoices.
 
@@ -87,7 +103,7 @@ Reports show raw component counts and the priced portion. A forecast extrapolate
 
 - The ledger uses SQLite transactions with a 1.5-second busy timeout. Slots, counters and decisions commit together. A process may still exit after commit and before delivering its response. The ledger stores hashed identifiers, event metadata, counts and prices. It stores no tool inputs or chat text.
 - Audit deduplicates messages and tools within each session. Duplicate input fingerprints use HMAC with a local random key and canonical JSON. An unwritable home can use an ephemeral key for uncached scans. Protect fingerprint.key, settings backups (which may contain secrets), reports and the database, including Windows ACLs.
-- Use **--share-safe** to remove original session identifiers, project labels, precise dates, daily series and fingerprints from HTML and JSON. Counts can still identify unusual work. Inspect before sharing. Terminal warnings may include paths. --names explicitly displays a project basename. --follow-symlinks is for trusted targets only.
+- Use **--share-safe** to remove original session identifiers, project labels, precise dates, daily series, usage, costs, forecasts and fingerprints from HTML, CSV and JSON. Counts can still identify unusual work. Inspect before sharing. Terminal warnings may include paths. --names explicitly displays a project basename. --follow-symlinks is for trusted targets only.
 - **--cache** maintains one validated normalized file per source path in cache-v3. Size, mtime and key changes invalidate it. Same-size rewrites with preserved timestamps may go unnoticed. --names disables caching. Timestamped HTML files are yours to manage.
 - **gc --dry-run** previews pruning old sessions, decisions, usage, caches and backups. **gc 90 --apply** keeps at least two days of ledger data, retains caches for 14 days and preserves the earliest and ten newest backups. **clean 90 --apply** handles sessions only. Removing a session resets its slots. SQLite can reuse freed pages. Old migration files, repair snapshots and unknown files are retained. Optional autoGC runs at most once daily on scan, history or status, never on the hook path.
 - Expand a session for the latest matching admission or denial per request. A gap may be missing history, different windows or a disabled hook. Simulated excess uses the selected scan window and cap, ignoring grants and prior activity. A repeated input is not necessarily waste.

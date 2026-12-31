@@ -78,6 +78,8 @@ async function aggregate(events,patterns,groups,decisions,rates,daily){
 async function audit(source,options={}){
   const {days=30,limit=2,follow=false,names=false,cache=false}=options
   const demo=source==='--demo',all=demo||options.all
+  const budget=require('./budget.cjs')
+  const limits=demo?{}:budget.readOnly(),day=budget.clock(limits)
   const roots=demo?[path.join(__dirname,'../example.jsonl')]:source==='--desktop'?desktop():[source||projects]
   if(!roots.length||!roots.some(f=>fs.existsSync(f)))throw Error('No logs found. Pass a JSONL path, --desktop or --demo.')
   if(!follow&&roots.every(f=>fs.lstatSync(f).isSymbolicLink()))throw Error('Root links skipped. Use --follow-symlinks only for trusted paths.')
@@ -97,7 +99,7 @@ async function audit(source,options={}){
           const g=groups.get(id)
           if(project&&g.project==='—')g.project=names?project:project.slice(0,8)
           if(t!==null){g.first=Math.min(t,g.first??t);g.last=Math.max(t,g.last??t)}
-          if(msg)events.add(msg,[id,'m',msg,values,model,t===null?'undated':new Date(t).toISOString().slice(0,10)])
+          if(msg)events.add(msg,[id,'m',msg,values,model,t===null?'undated':new Date(day(t)*86400000).toISOString().slice(0,10)])
           for(const [k,name,fingerprint] of tools)events.add(k,[id,'t',k,[name,fingerprint]])
         }
       }catch(e){
@@ -112,7 +114,7 @@ async function audit(source,options={}){
       catch{stats.historyUnavailable=true;console.error('No decision history available. Check doctor.')}
     }
     const daily={}
-    const prices=demo?{'demo-model':[3,15,0.3,3.75]}:require('./budget.cjs').load().prices||{}
+    const prices=demo?{'demo-model':[3,15,0.3,3.75]}:limits.prices||{}
     const rates=new Map(Object.entries(prices).map(([model,values])=>[key(model),values]))
     await aggregate(events,patterns,groups,decisions,rates,daily)
     const rows=Array.from(groups.values(),g=>({...g,total:g.input+g.output+g.read+g.write,repeats:g.delegationRepeats+g.toolRepeats,over:decide(g.calls,limit).over})).sort((a,b)=>b.total-a.total)
