@@ -7,7 +7,13 @@ function projectKey(cwd, ids = {}) {
   let dir = path.resolve(cwd || '.')
   const norm = (p) =>
     process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p)
+  // macOS commonly exposes the same project under /var and /private/var.
+  const physical = (p) => (fs.existsSync(p) ? fs.realpathSync(p) : path.resolve(p))
   const roots = new Map(Object.entries(ids).map(([p, id]) => [norm(p), id]))
+  if (roots.has(norm(dir))) return key('project:' + roots.get(norm(dir)))
+  for (const [p, id] of Object.entries(ids)) roots.set(norm(physical(p)), id)
+  dir = physical(dir)
+  const start = dir
   let git, settings
   for (;;) {
     if (roots.has(norm(dir))) return key('project:' + roots.get(norm(dir)))
@@ -16,7 +22,7 @@ function projectKey(cwd, ids = {}) {
     if (dir === path.dirname(dir)) break
     dir = path.dirname(dir)
   }
-  return key(git || settings || path.resolve(cwd || '.'))
+  return key(git || settings || start)
 }
 function record(event, limit, t) {
   const started = performance.now()

@@ -101,3 +101,18 @@ test('alternate runtime is checked without executing it', () => {
   fs.unlinkSync(exe)
   assert.equal(doctor(home).configurationOK, false)
 })
+
+test('project aliases share the installed handler project', (t) => {
+  const { projectKey } = require('../src/history.cjs')
+  const real = path.join(home, 'real')
+  const alias = path.join(home, 'alias')
+  fs.mkdirSync(path.join(real, '.git'), { recursive: true })
+  try {
+    fs.symlinkSync(real, alias, 'junction')
+  } catch (e) {
+    if (e.code === 'EPERM') return t.skip('Link unavailable')
+    throw e
+  }
+  assert.equal(projectKey(real), projectKey(alias))
+  assert.equal(projectKey(real, { [alias]: 'fixed' }), projectKey(alias, { [real]: 'fixed' }))
+})
