@@ -12,6 +12,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
@@ -33,3 +35,30 @@ jobs:
           node package/cli.cjs replay package/sample.jsonl --all
       - if: matrix.os == 'ubuntu-latest' && matrix.node == 24
         run: npm run perf && npm run hot
+
+  client:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned test client
+        run: npm install --prefix .test-client --no-audit --no-fund @anthropic-ai/claude-code@2.1.325
+        shell: bash
+      - name: Real client with synthetic local model
+        shell: bash
+        run: |
+          binary=$(find .test-client -type f \( -name claude -o -name claude.exe \) -size +10M | head -1)
+          test -n "$binary"
+          python tests/client.py "$binary"
