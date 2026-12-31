@@ -2,7 +2,7 @@
 
 **See which sessions use the most tokens, find repeated tool calls, and cap future subagent delegations.** TokenBrake reads local Claude Code transcripts and builds an offline HTML report.
 
-[Download the Alpha](https://github.com/rainli11/tokenbrake/releases/tag/v0.7.2-alpha.1) · [中文快速上手](README.zh-CN.md) · [Give feedback](https://github.com/rainli11/tokenbrake/issues/new?template=feedback.md) · [MIT license](LICENSE)
+[Download the Alpha](https://github.com/rainli11/tokenbrake/releases/tag/v0.7.3-alpha.1) · [中文快速上手](README.zh-CN.md) · [Give feedback](https://github.com/rainli11/tokenbrake/issues/new?template=feedback.md) · [MIT license](LICENSE)
 
 ## Try the demo
 
@@ -42,6 +42,16 @@ node cli.cjs scan --desktop --all --share-safe
 ~~~
 
 Open the timestamped HTML file printed by scan. The demo uses fabricated events, dates and prices. It does not modify project settings. Scan defaults to ~/.claude/projects or CLAUDE_CONFIG_DIR/projects. On Windows --desktop discovers nested Claude and Claude-3p local-agent-mode-sessions directories. Explicit JSONL files and directories also work. The default window is 30 rolling days. Use --days 14 or --all (includes undated records). Replay uses the same engine without writing HTML.
+
+## Health checks in 0.7.3
+
+Use an absolute BRAKE_HOME on a trusted filesystem. Existing relative configurations must point to the original state directory before restarting. Back up first. Windows transcript keys now fold case. A changed key can cause a first reread. Daily message maxima still deduplicate usage.
+
+- Run **doctor --probe --json** in an installed project. Two synthetic requests run against a temporary ledger under the current Node executable. Inspect exit status, elapsed milliseconds, response validation and stderr bytes. The probe never executes code from project settings. Different installed Node paths produce a warning. Missing executables fail validation.
+- Run **doctor --transcript /path/to/file.jsonl --json** for an opt-in 24-hour comparison. Possible tool renames are heuristic. Unmatched calls can predate installation. Inspect configurationOK, clientObserved and enforcement separately. A successful probe or observed decision cannot prove that the client honored a denial. lastDecision measures decision processing before commit, excluding client and startup time.
+- History exposes decision codes. LIMIT_REACHED is reserved for actual quotas. For METERING_BACKLOG inspect doctor --metering for remaining bytes. Each retry advances bounded batches. Strict gaps affect new requests for the source and budget day. Observed volume spans all sources in that state directory. An admitted retry consumes no extra slot. New grants can bring cumulative extras to 99 per session.
+- Scan and replay use read-only ledger access when available. They can write reports, a local fingerprint key and optional caches. A damaged ledger disables decision matching. Raw audit lines over 8 MiB are skipped with an oversized count. Desktop discovery checks up to eight levels. Daily observed tokens include input, output, cache reads and cache creation at equal weight. Choose dailyEstimatedUSD with exact rates for cost estimates.
+- Hook failures before startup, missing client events and timeouts can still leave gaps. Use a provider-side spending limit.
 
 ## Upgrade from 0.7.1
 
@@ -128,11 +138,11 @@ Reports show raw component counts and the priced portion. A forecast extrapolate
 - Audit deduplicates messages and tools within each session. Duplicate input fingerprints use HMAC with a local random key and canonical JSON. An unwritable home can use an ephemeral key for uncached scans. Protect fingerprint.key, settings backups (which may contain secrets), reports and the database, including Windows ACLs.
 - Use **--share-safe** to remove original session identifiers, project labels, precise dates, daily series, usage, costs, forecasts and fingerprints from HTML, CSV and JSON. Counts can still identify unusual work. Inspect before sharing. Terminal warnings may include paths. --names explicitly displays a project basename. --follow-symlinks is for trusted targets only.
 - **--cache** maintains one validated normalized file per source path in cache-v3. Size, mtime and key changes invalidate it. Same-size rewrites with preserved timestamps may go unnoticed. --names disables caching. Timestamped HTML files are yours to manage.
-- **gc --dry-run** previews pruning old sessions, decisions, usage, caches and backups. **gc 90 --apply** keeps at least two days of ledger data, retains caches for 14 days and preserves the earliest and ten newest backups. **clean 90 --apply** handles sessions only. Removing a session resets its slots. SQLite can reuse freed pages. Old migration files, repair snapshots and unknown files are retained. Optional autoGC runs at most once daily on scan, history or status, never on the hook path.
+- **gc --dry-run** previews pruning old sessions, decisions, usage, caches and backups. **gc 90 --apply** keeps at least two days of ledger data, retains caches for 14 days and preserves the earliest and ten newest backups. **clean 90 --apply** handles sessions only. Removing a session resets its slots. SQLite can reuse freed pages. Old migration files, repair snapshots and unknown files are retained. Legacy autoGC is accepted but inactive. Use explicit gc. Add --reports or --snapshots to include aged reports or repair snapshots. The newest snapshot is kept.
 - Expand a session for the latest matching admission or denial per request. A gap may be missing history, different windows or a disabled hook. Simulated excess uses the selected scan window and cap, ignoring grants and prior activity. A repeated input is not necessarily waste.
 
 ## Development
 
-Run npm test and python test.py (or py test.py), npm run perf for 300,000 events under a 128 MiB V8 old-space cap, and npm run hot for cold/warm transcript processing with 100,000 decisions. The latter excludes Node startup. See .github/workflows/test.yml for the platform matrix.
+Run npm run lint for syntax and local module cycle checks, npm run coverage on Node 24 for V8 coverage, npm test and python test.py (or py test.py), npm run perf for 1,000,000 requests under a 128 MiB V8 old-space cap, and npm run hot for cold/warm transcript processing with 100,000 decisions. The latter excludes Node startup. See .github/workflows/test.yml for the platform matrix.
 
 OpenAI Codex generated the implementation, tests and documentation. Independent review is welcome. Use synthetic examples in issues and keep real configuration and transcripts private.

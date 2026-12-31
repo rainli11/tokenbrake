@@ -9,10 +9,10 @@ time{display:block;font:11px monospace;color:#acbcbd}
 @media(max-width:600px){.panel{padding:10px}article{padding:12px}strong{font-size:24px}section{grid-template-columns:1fr 1fr}}
 summary{cursor:pointer;color:#9be9bd}summary:hover{text-decoration:underline}details p{white-space:normal;max-width:320px;font-size:13px}td{vertical-align:top}th,td{font-size:13px}details{min-width:190px}
 </style><main><header><span><small>▰ ▰</small> TokenBrake</span><small id="tag"></small></header>
-<h1>Delegation audit</h1><p>Agent / Task request limits only · Token totals are informational. Shell access can bypass local controls.</p><p id="scope"></p><section id="metrics"></section><details class="panel" id="trend"><summary>Budget day activity · pricing and forecast</summary><p id="forecast"></p><div id="bars"></div></details>
+<h1>Delegation audit</h1><p>Agent / Task request limits only · Raw volume includes cache reads and writes at full weight. Use model prices for cost estimates. Shell access can bypass local controls.</p><p id="scope"></p><section id="metrics"></section><details class="panel" id="trend"><summary>Budget day activity · pricing and forecast</summary><p id="forecast"></p><div id="bars"></div></details>
 <div class="panel"><div class="line"><h2>Session breakdown</h2><label>Simulate cap <input id="cap" type="range" min="1" max="99" value="2"> <b id="num"></b></label></div>
 <div class="actions"><span id="hint" role="status"></span><select id="sort" aria-label="Sort sessions"><option value="calls">Most agents</option><option value="total">Raw tokens (unweighted)</option><option value="estimatedUSD">Estimated USD (priced only)</option><option value="input">Input</option><option value="output">Output</option><option value="read">Cache read</option><option value="write">Cache write</option><option value="denied">Denied</option><option value="unmatched">Unmatched</option><option value="repeats">Most repeats</option><option value="last">Most recent</option></select><label><input id="filter" type="checkbox"> Over cap only</label><button id="export">Export CSV</button></div>
-<table><thead><tr><th>Project / Session</th><th>Messages</th><th>Agents</th><th>Agent repeats</th><th>Other repeats</th><th>Tokens</th><th>Over</th></tr></thead><tbody id="body"></tbody></table><div class="line"><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></div></div>
+<table><thead><tr><th>Project / Session</th><th>Messages</th><th>Agents</th><th>Agent repeats</th><th>Other repeats</th><th>Raw volume</th><th>Over</th></tr></thead><tbody id="body"></tbody></table><div class="line"><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></div></div>
 <p>Expand a session to inspect its time range and repeated inputs. Window-only simulation excludes grants, prior activity and actual decisions. Unmatched calls may predate installation or lack a history record. Exact repeats only. Raw tokens are not cost. Totals include cache reads and writes. Repeats count identical tool inputs within a session. Review them before assuming waste. The slider replays historical requests without changing any settings. A request over the cap may be legitimate.</p></main>
 <script>
 const data=DATA_HERE
@@ -46,7 +46,7 @@ function draw(){
  $('next').disabled=page>=pages-1
  $('body').innerHTML=visible.slice(page*50,page*50+50).map(r=>{
    const patterns=r.patterns.map(p=>esc(p.name)+' · '+esc(p.hash)+' × '+p.n).join('<br>')
-   const info='<details><summary>'+esc(r.project)+' / '+esc(r.id)+'</summary><p>Priced portion $'+(r.estimatedUSD||0).toFixed(4)+' · unpriced messages '+(r.unpriced||0)+'</p><p>Hook matches · admitted '+r.admitted+' / denied '+r.denied+' / unmatched '+r.unmatched+'</p><p>UTC '+utc(r.first)+' — '+utc(r.last)+'</p><p>Input '+fmt(r.input)+' · Output '+fmt(r.output)+'<br>Cache read '+fmt(r.read)+' · Write '+fmt(r.write)+'</p><p>'+(patterns||'No repeated inputs')+'</p></details>'
+   const info='<details><summary>'+esc(r.project)+' / '+esc(r.id)+'</summary><p>' +(r.unpriced||!r.messages||r.estimatedUSD==null?'Cost unavailable':'Estimated cost $'+r.estimatedUSD.toFixed(4))+' · unpriced messages '+(r.unpriced||0)+'</p><p>Hook matches · admitted '+r.admitted+' / denied '+r.denied+' / unmatched '+r.unmatched+'</p><p>UTC '+utc(r.first)+' — '+utc(r.last)+'</p><p>Input '+fmt(r.input)+' · Output '+fmt(r.output)+'<br>Cache read '+fmt(r.read)+' · Write '+fmt(r.write)+'</p><p>'+(patterns||'No repeated inputs')+'</p></details>'
    return '<tr><td>'+info+'<time>'+utc(r.last)+'</time></td>'+[r.messages,r.calls,r.delegationRepeats,r.toolRepeats,r.total].map(v=>'<td>'+fmt(v)+'</td>').join('')+'<td><b>'+Math.max(0,r.calls-cap)+'</b></td></tr>'
  }).join('')||'<tr><td colspan="7">No sessions above this cap.</td></tr>'
  $('export').disabled=!visible.length
@@ -54,7 +54,7 @@ function draw(){
 $('export').onclick=()=>{
  const cap=Number($('cap').value)
  const csv=['session,first_utc,last_utc,messages,total,input,output,cache_read,cache_write,agents,agent_repeats,other_repeats,admitted,denied,unmatched,priced_usd,unpriced_messages,cap,over',
-   ...visible.map(r=>[r.id,utc(r.first),utc(r.last),r.messages,r.total,r.input,r.output,r.read,r.write,r.calls,r.delegationRepeats,r.toolRepeats,r.admitted,r.denied,r.unmatched,r.estimatedUSD,r.unpriced,cap,Math.max(0,r.calls-cap)].join(','))]
+   ...visible.map(r=>[r.id,utc(r.first),utc(r.last),r.messages,r.total,r.input,r.output,r.read,r.write,r.calls,r.delegationRepeats,r.toolRepeats,r.admitted,r.denied,r.unmatched,r.unpriced?'':r.estimatedUSD,r.unpriced,cap,Math.max(0,r.calls-cap)].join(','))]
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([csv.join('\r\n')],{type:'text/csv'}))
  a.download='tokenbrake-cap-'+cap+'.csv'

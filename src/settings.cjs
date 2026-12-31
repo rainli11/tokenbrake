@@ -1,126 +1,174 @@
-const fs=require('node:fs'),path=require('node:path')
-const {cap,sessionKey}=require('./policy.cjs')
-const {home,mkdir}=require('./state.cjs')
-const {matcher}=require('./policy.cjs')
-const cli=path.resolve(__dirname,'../cli.cjs')
-function config(limit){
-  const paths=[process.execPath,cli].map(p=>p.replaceAll('\\','/'))
-  if(paths.some(p=>/["$%!`\r\n]/.test(p)))throw Error('Use a simple installation path')
-  const command='"'+paths[0]+'" "'+paths[1]+'" hook '+cap(limit)+' --tokenbrake-v2 || exit 2'
-  return {matcher,hooks:[{type:'command',command}]}
+const fs = require('node:fs'),
+  path = require('node:path')
+const { cap, sessionKey } = require('./policy.cjs')
+const { home, mkdir } = require('./state.cjs')
+const { matcher } = require('./policy.cjs')
+const cli = path.resolve(__dirname, '../cli.cjs')
+function config(limit) {
+  const paths = [process.execPath, cli].map((p) => p.replaceAll('\\', '/'))
+  if (paths.some((p) => /["$%!`\r\n]/.test(p))) throw Error('Use a simple installation path')
+  const command =
+    '"' + paths[0] + '" "' + paths[1] + '" hook ' + cap(limit) + ' --tokenbrake-v2 || exit 2'
+  return { matcher, hooks: [{ type: 'command', command }] }
 }
-const samples=['PostToolUse','Stop','SubagentStop']
-function handlers(limit){
-  const pre=config(limit)
-  const command=pre.hooks[0].command.split('" hook ')[0]+'" meter --tokenbrake-v2'
-  const hooks={PreToolUse:[pre]}
-  for(const name of samples){
-    const entry={hooks:[{type:'command',command}]}
-    if(name==='PostToolUse')entry.matcher=matcher
-    hooks[name]=[entry]
+const samples = ['PostToolUse', 'Stop', 'SubagentStop']
+function handlers(limit) {
+  const pre = config(limit)
+  const command = pre.hooks[0].command.split('" hook ')[0] + '" meter --tokenbrake-v2'
+  const hooks = { PreToolUse: [pre] }
+  for (const name of samples) {
+    const entry = { hooks: [{ type: 'command', command }] }
+    if (name === 'PostToolUse') entry.matcher = matcher
+    hooks[name] = [entry]
   }
   return hooks
 }
-function locate(project){
-  let dir=path.resolve(project||'.')
-  if(!project){
-    while(!fs.existsSync(path.join(dir,'.git'))){
-      if(dir===path.dirname(dir))throw Error('No Git root. Specify --project <folder>')
-      dir=path.dirname(dir)
+function locate(project) {
+  let dir = path.resolve(project || '.')
+  if (!project) {
+    while (!fs.existsSync(path.join(dir, '.git'))) {
+      if (dir === path.dirname(dir)) throw Error('No Git root. Specify --project <folder>')
+      dir = path.dirname(dir)
     }
   }
-  if(!fs.statSync(dir).isDirectory())throw Error('Invalid project directory')
-  const file=path.join(fs.realpathSync(dir),'.claude','settings.local.json')
-  for(const p of [path.dirname(file),file]){
-    if(fs.lstatSync(p,{throwIfNoEntry:false})?.isSymbolicLink())throw Error('Refusing to edit linked settings')
+  if (!fs.statSync(dir).isDirectory()) throw Error('Invalid project directory')
+  const file = path.join(fs.realpathSync(dir), '.claude', 'settings.local.json')
+  for (const p of [path.dirname(file), file]) {
+    if (fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink())
+      throw Error('Refusing to edit linked settings')
   }
   return file
 }
-function parse(raw,file){
+function parse(raw, file) {
   let obj
-  try{obj=JSON.parse((raw??'{}').replace(/^\uFEFF/,''))}
-  catch{throw Error(file+': invalid JSON. Comments are unsupported. No changes made.')}
-  const valid=x=>x&&typeof x==='object'&&!Array.isArray(x)
-  if(!valid(obj)||('hooks' in obj&&!valid(obj.hooks))||
-    (obj.hooks&&'PreToolUse' in obj.hooks&&!Array.isArray(obj.hooks.PreToolUse)))throw Error(file+': invalid hooks structure')
+  try {
+    obj = JSON.parse((raw ?? '{}').replace(/^\uFEFF/, ''))
+  } catch {
+    throw Error(file + ': invalid JSON. Comments are unsupported. No changes made.')
+  }
+  const valid = (x) => x && typeof x === 'object' && !Array.isArray(x)
+  if (
+    !valid(obj) ||
+    ('hooks' in obj && !valid(obj.hooks)) ||
+    (obj.hooks && 'PreToolUse' in obj.hooks && !Array.isArray(obj.hooks.PreToolUse))
+  )
+    throw Error(file + ': invalid hooks structure')
   return obj
 }
-const owned=h=>h?.type==='command'&&typeof h.command==='string'&&
-  /^(?:node|"[^"]*\/node(?:\.exe)?") "[^"]+\/cli\.cjs" hook [1-9]\d? --tokenbrake-v[12](?: \|\| exit 2)?$/.test(h.command)
-function plan(raw,file,action,limit){
-  const settings=parse(raw,file),next=[],removed=[]
-  settings.hooks??={}
-  for(const name of samples){
-    const entries=settings.hooks[name]??[]
-    if(!Array.isArray(entries))throw Error(file+': invalid '+name)
-    const kept=[]
-    for(const e of entries){
-      if(!Array.isArray(e?.hooks)){kept.push(e);continue}
-      const hooks=e.hooks.filter(h=>!(h?.type==='command'&&/^"[^"]*\/node(?:\.exe)?" "[^"]+\/cli\.cjs" meter --tokenbrake-v2$/.test(h.command)))
-      if(hooks.length===e.hooks.length)kept.push(e)
-      else{
+const owned = (h) =>
+  h?.type === 'command' &&
+  typeof h.command === 'string' &&
+  /^(?:node|"[^"]*\/node(?:\.exe)?") "[^"]+\/cli\.cjs" hook [1-9]\d? --tokenbrake-v[12](?: \|\| exit 2)?$/.test(
+    h.command,
+  )
+function plan(raw, file, action, limit) {
+  const settings = parse(raw, file),
+    next = [],
+    removed = []
+  settings.hooks ??= {}
+  for (const name of samples) {
+    const entries = settings.hooks[name] ?? []
+    if (!Array.isArray(entries)) throw Error(file + ': invalid ' + name)
+    const kept = []
+    for (const e of entries) {
+      if (!Array.isArray(e?.hooks)) {
+        kept.push(e)
+        continue
+      }
+      const hooks = e.hooks.filter(
+        (h) =>
+          !(
+            h?.type === 'command' &&
+            /^"[^"]*\/node(?:\.exe)?" "[^"]+\/cli\.cjs" meter --tokenbrake-v2$/.test(h.command)
+          ),
+      )
+      if (hooks.length === e.hooks.length) kept.push(e)
+      else {
         removed.push(e)
-        if(hooks.length)kept.push({...e,hooks})
+        if (hooks.length) kept.push({ ...e, hooks })
       }
     }
-    if(action==='install')kept.push(...handlers(limit)[name])
-    if(kept.length)settings.hooks[name]=kept
+    if (action === 'install') kept.push(...handlers(limit)[name])
+    if (kept.length) settings.hooks[name] = kept
     else delete settings.hooks[name]
   }
-  for(const entry of settings.hooks.PreToolUse||[]){
-    if(entry?.matcher!==matcher||!Array.isArray(entry?.hooks)){next.push(entry);continue}
-    const keep=entry.hooks.filter(h=>!owned(h))
-    if(keep.length===entry.hooks.length){next.push(entry);continue}
+  for (const entry of settings.hooks.PreToolUse || []) {
+    if (entry?.matcher !== matcher || !Array.isArray(entry?.hooks)) {
+      next.push(entry)
+      continue
+    }
+    const keep = entry.hooks.filter((h) => !owned(h))
+    if (keep.length === entry.hooks.length) {
+      next.push(entry)
+      continue
+    }
     removed.push(...entry.hooks.filter(owned))
-    if(keep.length)next.push({...entry,hooks:keep})
+    if (keep.length) next.push({ ...entry, hooks: keep })
   }
-  if(action==='install')next.push(config(limit))
-  else if(!removed.length)return raw
-  if(next.length)settings.hooks.PreToolUse=next
+  if (action === 'install') next.push(config(limit))
+  else if (!removed.length) return raw
+  if (next.length) settings.hooks.PreToolUse = next
   else delete settings.hooks.PreToolUse
-  if(!Object.keys(settings.hooks).length)delete settings.hooks
-  return JSON.stringify(settings,null,2)+'\n'
+  if (!Object.keys(settings.hooks).length) delete settings.hooks
+  return JSON.stringify(settings, null, 2) + '\n'
 }
-function summary(raw,file){
-  const obj=parse(raw,file)
-  const caps=(obj.hooks?.PreToolUse||[]).flatMap(e=>e?.matcher===matcher&&Array.isArray(e.hooks)?
-    e.hooks.filter(owned).map(h=>h.command.match(/ hook (\d+) /)[1]):[])
-  return 'cap: '+(caps.join(', ')||'none')
+function summary(raw, file) {
+  const obj = parse(raw, file)
+  const caps = (obj.hooks?.PreToolUse || []).flatMap((e) =>
+    e?.matcher === matcher && Array.isArray(e.hooks)
+      ? e.hooks.filter(owned).map((h) => h.command.match(/ hook (\d+) /)[1])
+      : [],
+  )
+  return 'cap: ' + (caps.join(', ') || 'none')
 }
-function edit(action,limit,project,dry,selection){
-  const file=locate(project),read=()=>fs.existsSync(file)?fs.readFileSync(file,'utf8'):null
-  const raw=read(),folder=path.join(home,'backups',sessionKey(file))
-  const ids=fs.existsSync(folder)?fs.readdirSync(folder).filter(n=>/^\d+-[a-f0-9-]+\.bak$/.test(n)).sort():[]
-  const load=id=>fs.readFileSync(path.join(folder,id),'utf8')
-  if(action==='backups'){
-    for(const id of ids)console.log(id,summary(load(id),file),id===ids[0]?'earliest':'')
+function edit(action, limit, project, dry, selection) {
+  const file = locate(project),
+    read = () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null)
+  const raw = read(),
+    folder = path.join(home, 'backups', sessionKey(file))
+  const ids = fs.existsSync(folder)
+    ? fs
+        .readdirSync(folder)
+        .filter((n) => /^\d+-[a-f0-9-]+\.bak$/.test(n))
+        .sort()
+    : []
+  const load = (id) => fs.readFileSync(path.join(folder, id), 'utf8')
+  if (action === 'backups') {
+    for (const id of ids) console.log(id, summary(load(id), file), id === ids[0] ? 'earliest' : '')
     return
   }
   let output
-  if(action==='restore'){
-    const id=selection==='original'?ids[0]:selection
-    if(!id||!ids.includes(id))throw Error('Choose restore --original or --id <filename> from backups')
-    const previous=parse(load(id),file)
+  if (action === 'restore') {
+    const id = selection === 'original' ? ids[0] : selection
+    if (!id || !ids.includes(id))
+      throw Error('Choose restore --original or --id <filename> from backups')
+    const previous = parse(load(id), file)
     // Restore only the managed handler. Preserve later changes to other settings.
-    const handler=(previous.hooks?.PreToolUse||[]).find(e=>e?.matcher===matcher&&e.hooks?.some(owned))?.hooks.find(owned)
-    output=handler?plan(raw,file,'install',handler.command.match(/ hook (\d+) /)[1]):plan(raw,file,'uninstall')
-    console.log('Selected',id)
-  }else output=plan(raw,file,action,limit)
-  if(output===raw)return console.log('No changes:',file)
-  console.log(file,'\n- '+summary(raw,file)+'\n+ '+summary(output,file))
-  if(dry)return
+    const handler = (previous.hooks?.PreToolUse || [])
+      .find((e) => e?.matcher === matcher && e.hooks?.some(owned))
+      ?.hooks.find(owned)
+    output = handler
+      ? plan(raw, file, 'install', handler.command.match(/ hook (\d+) /)[1])
+      : plan(raw, file, 'uninstall')
+    console.log('Selected', id)
+  } else output = plan(raw, file, action, limit)
+  if (output === raw) return console.log('No changes:', file)
+  console.log(file, '\n- ' + summary(raw, file) + '\n+ ' + summary(output, file))
+  if (dry) return
   mkdir(path.dirname(file))
   mkdir(folder)
-  const tmp=file+'.'+require('node:crypto').randomUUID()
-  fs.writeFileSync(tmp,output,{flag:'wx',mode:0o600})
-  try{
-    const stamp=Math.max(Date.now(),Number(ids.at(-1)?.split('-')[0]||0)+1)
-    const backup=path.join(folder,stamp+'-'+require('node:crypto').randomUUID()+'.bak')
-    fs.writeFileSync(backup,raw??'{}',{flag:'wx',mode:0o600})
-    console.log('Backup:',backup)
-    if(locate(project)!==file||read()!==raw)throw Error('Settings changed. Retry.')
-    fs.renameSync(tmp,file)
-  }finally{fs.rmSync(tmp,{force:true})}
+  const tmp = file + '.' + require('node:crypto').randomUUID()
+  fs.writeFileSync(tmp, output, { flag: 'wx', mode: 0o600 })
+  try {
+    const stamp = Math.max(Date.now(), Number(ids.at(-1)?.split('-')[0] || 0) + 1)
+    const backup = path.join(folder, stamp + '-' + require('node:crypto').randomUUID() + '.bak')
+    fs.writeFileSync(backup, raw ?? '{}', { flag: 'wx', mode: 0o600 })
+    console.log('Backup:', backup)
+    if (locate(project) !== file || read() !== raw) throw Error('Settings changed. Retry.')
+    fs.renameSync(tmp, file)
+  } finally {
+    fs.rmSync(tmp, { force: true })
+  }
   console.log('Restart Claude Code and check /hooks.')
 }
-module.exports={samples,handlers,config,locate,parse,owned,plan,edit,matcher}
+module.exports = { samples, handlers, config, locate, parse, owned, plan, edit, matcher }

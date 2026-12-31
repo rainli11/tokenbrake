@@ -129,3 +129,6 @@ try:
  print('PASS install, hook command, uninstall, scan, privacy, crash recovery')
 
 finally: shutil.rmtree(d)
+
+import sys
+subprocess.check_call([sys.executable, str(app.parent/'tests'/'offline.py')])

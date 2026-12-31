@@ -53,7 +53,7 @@ test('more than 256 MiB progresses and resumes without rereading committed bytes
   const chunk=JSON.stringify({type:'user',content:'x'.repeat(1024*1024)})+'\n'
   for(let i=0;i<256;i++)fs.appendFileSync(file,chunk)
   fs.appendFileSync(file,line('last'))
-  assert.match(call('cold'),/bootstrap/)
+  assert.match(call('cold'),/metering backlog/)
   store.open(db=>{
     const offset=db.prepare('SELECT offset FROM cursors').get().offset
     assert.ok(offset>1024*1024)
