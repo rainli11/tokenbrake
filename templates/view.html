@@ -21,7 +21,7 @@ const utc=t=>t==null?'Unknown':new Date(t).toISOString().slice(0,19).replace('T'
 const $=id=>document.getElementById(id),fmt=n=>n.toLocaleString('en-US')
 $('tag').textContent=data.demo?'SYNTHETIC DEMO':'LOCAL ONLY · '+(data.all?'ALL DATES':data.days+' DAYS')
 $('scope').textContent=data.rows.length+' sessions  /  '+data.logs+' files  /  '+data.skipped+' skipped records / '+data.failed+' failed / '+data.undated+' undated / '+data.links+' links skipped'
-const historyLabels={demo:'Synthetic demo · no live hook decisions',unsupported:'Hook matching unavailable on this runtime. Use Node 24.',missing:'No local ledger found. Hook matching unavailable.',unreadable:'Ledger could not be read. Run doctor before relying on hook counts.',available:'Hook counts matched against local history.'}
+const historyLabels={demo:'Synthetic demo · no live hook decisions',unsupported:'Hook matching unavailable on this runtime. Use Node 24.',missing:'No local ledger found. Hook matching unavailable.',busy:'Ledger busy. Retry after maintenance finishes.',unreadable:'Ledger could not be read. Run doctor before relying on hook counts.',available:'Hook counts matched against local history.'}
 $('history').textContent=historyLabels[data.historyStatus]||''
 if(data.historyUnavailable){
  for(const option of $('sort').options||[])if(['denied','unmatched'].includes(option.value))option.disabled=true

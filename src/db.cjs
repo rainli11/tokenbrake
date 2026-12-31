@@ -40,6 +40,14 @@ function legacy() {
 }
 const SQLITE_BUSY = 5,
   SQLITE_LOCKED = 6
+const BUSY_TIMEOUT_MS = 1500
+function ledgerError(error) {
+  const primary = error.errcode & 255
+  if (primary !== SQLITE_BUSY && primary !== SQLITE_LOCKED) return error
+  return Object.assign(Error('Ledger busy. Retry after maintenance finishes.', { cause: error }), {
+    code: 'BUSY',
+  })
+}
 function sqlite() {
   // Node 22 emits this warning synchronously during module loading.
   const emit = process.emitWarning
@@ -68,8 +76,10 @@ function open(fn, { migration = false, readOnly = false } = {}) {
     if (!fs.existsSync(file)) return []
     const reader = new driver.DatabaseSync(file, { readOnly: true })
     try {
-      reader.exec('PRAGMA query_only=ON')
+      reader.exec('PRAGMA busy_timeout=' + BUSY_TIMEOUT_MS + ';PRAGMA query_only=ON')
       return fn(reader)
+    } catch (error) {
+      throw ledgerError(error)
     } finally {
       reader.close()
     }
@@ -82,9 +92,9 @@ function open(fn, { migration = false, readOnly = false } = {}) {
       if (e.code !== 'EEXIST') throw e
     }
   }
-  const db = new (require('node:sqlite').DatabaseSync)(file)
+  const db = new driver.DatabaseSync(file)
   try {
-    db.exec('PRAGMA busy_timeout=1500;PRAGMA synchronous=FULL')
+    db.exec('PRAGMA busy_timeout=' + BUSY_TIMEOUT_MS + ';PRAGMA synchronous=FULL')
     const version = () => db.prepare('PRAGMA user_version').get().user_version
     if (!version())
       transaction(db, () => {
@@ -112,9 +122,7 @@ function open(fn, { migration = false, readOnly = false } = {}) {
       throw Error('Migration incomplete. Run migrate --apply.')
     return fn(db)
   } catch (e) {
-    if (e.errcode === SQLITE_BUSY || e.errcode === SQLITE_LOCKED)
-      throw Object.assign(Error('Ledger busy. Retry after maintenance finishes.'), { code: 'BUSY' })
-    throw e
+    throw ledgerError(e)
   } finally {
     db.close()
   }

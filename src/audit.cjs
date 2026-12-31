@@ -187,9 +187,9 @@ async function audit(source, options = {}) {
     if (stats.historyStatus === 'available') {
       try {
         decisions = require('./history.cjs').coverage(all ? 99999 : days)
-      } catch {
-        stats.historyStatus = 'unreadable'
-        console.error('No decision history available. Check doctor.')
+      } catch (e) {
+        stats.historyStatus = e.code === 'BUSY' ? 'busy' : 'unreadable'
+        console.error(e.code === 'BUSY' ? e.message : 'No decision history available. Check doctor.')
       }
     }
     stats.historyUnavailable = stats.historyStatus !== 'available'

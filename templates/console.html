@@ -262,7 +262,7 @@ function drawOverview(){
   text('price',data.demo&&priced?tr("演示价格，非实际账单","Sample rates, illustrative only"):priced?tr("按模型单价估算","Estimated from model rates"):tr("缺少价格或用量数据","Missing rates or usage"))
   $('metric').options[1].disabled=!priced
   if(!priced)$('metric').value='tokens'
-  text('notice',[data.failed||data.skipped?tr("部分数据未计入，失败文件 ","Partial data. Failed files: ")+data.failed+tr("，跳过记录 ",", skipped records: ")+data.skipped+'。':'',data.historyUnavailable&&!data.demo?tr("无法核对 Hook 历史。","Hook history unavailable."):''].join(' ').trim())
+  text('notice',[data.failed||data.skipped?tr("部分数据未计入，失败文件 ","Partial data. Failed files: ")+data.failed+tr("，跳过记录 ",", skipped records: ")+data.skipped+'。':'',data.historyStatus==="busy"?tr("账本繁忙，请稍后重试。","Ledger busy. Try again shortly."):data.historyUnavailable&&!data.demo?tr("无法核对 Hook 历史。","Hook history unavailable."):''].join(' ').trim())
   chart()
 }
 async function scan(){
@@ -484,7 +484,7 @@ function tracking(info){
  const gaps=info.usage?.gaps
  if(gaps)level=Math.max(level,1)
  const title=state?.demo?tr('演示预算','Demo limits'):tr('今日账本','Today’s ledger')
- text('healthTitle',title+' · '+(level===3?tr('已达上限','Limit reached'):level===2?tr('接近上限','Near limit'):level===1?tr('数据不完整','Incomplete'):items.length?(state?.demo?tr('仅试算','Simulation only'):tr('低于 80%','Below 80%')):tr('未设置日限额','No daily limits')))
+ text('healthTitle',title+' · '+(info.usageStatus==='busy'?tr('账本繁忙，请稍后重试','Ledger busy. Try again shortly.'):level===3?tr('已达上限','Limit reached'):level===2?tr('接近上限','Near limit'):level===1?tr('数据不完整','Incomplete'):items.length?(state?.demo?tr('仅试算','Simulation only'):tr('低于 80%','Below 80%')):tr('未设置日限额','No daily limits')))
  $('monitor').dataset.level=level
  text('healthData',items.join('   ·   ')+(gaps?tr('  存在计量缺口','  Metering gaps detected'):''))
  text('checked',tr('更新于 ','Updated ')+(info.checkedAt??=new Date().toLocaleTimeString('en-GB')))

@@ -99,6 +99,7 @@ function editor(project) {
     const { limits, revision } = read(budget.file)
     const day = budget.clock(limits)(Date.now())
     let usage = null
+    let usageStatus = 'missing'
     if (fs.existsSync(store.file)) {
       try {
         usage = store.open(
@@ -115,8 +116,9 @@ function editor(project) {
           },
           { readOnly: true },
         )
-      } catch {
-        usage = null
+        usageStatus = 'available'
+      } catch (e) {
+        usageStatus = e.code === 'BUSY' ? 'busy' : 'unreadable'
       }
     }
     return {
@@ -126,6 +128,7 @@ function editor(project) {
       timezone: limits.timezone || 'UTC',
       reset: limits.dailyReset || '00:00',
       usage,
+      usageStatus,
     }
   }
   function preview(data) {

@@ -120,3 +120,40 @@ test('live evidence expires when a handler is installed again',()=>{
   fs.utimesSync(file,later,later)
   assert.equal(doctor(project,false,true).ok,false)
 })
+test('read-only ledger waits for a writer and reports persistent contention', async () => {
+  const { Worker } = require('node:worker_threads')
+  for (const delay of [250, 5000]) {
+    const gate = new Int32Array(new SharedArrayBuffer(4))
+    const worker = new Worker(`
+      const { workerData } = require('node:worker_threads')
+      const { DatabaseSync } = require('node:sqlite')
+      const db = new DatabaseSync(workerData.file)
+      const gate = new Int32Array(workerData.gate)
+      db.exec('PRAGMA busy_timeout=1500; BEGIN EXCLUSIVE')
+      Atomics.store(gate, 0, 1)
+      Atomics.notify(gate, 0)
+      Atomics.wait(gate, 0, 1, workerData.delay)
+      db.exec('COMMIT')
+      db.close()
+    `, { eval: true, workerData: { file: db.file, gate: gate.buffer, delay } })
+    try {
+      assert.notEqual(Atomics.wait(gate, 0, 0, 3000), 'timed-out')
+      const read = () => db.open(connection => {
+        assert.equal(connection.prepare('PRAGMA query_only').get().query_only, 1)
+        return connection.prepare('SELECT count(*) AS value FROM meta').get().value
+      }, { readOnly: true })
+      const started = performance.now()
+      if (delay < 1000) {
+        assert.ok(Number.isInteger(read()))
+        assert.ok(performance.now() - started >= 100)
+      } else {
+        assert.throws(read, { code: 'BUSY' })
+        assert.ok(performance.now() - started >= 1000)
+      }
+    } finally {
+      Atomics.store(gate, 0, 2)
+      Atomics.notify(gate, 0)
+      await worker.terminate()
+    }
+  }
+})
