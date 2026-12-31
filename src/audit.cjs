@@ -184,6 +184,14 @@ async function audit(source, options = {}) {
         : !fs.existsSync(require('./db.cjs').file)
           ? 'missing'
           : 'available'
+    if (stats.historyStatus === 'missing') {
+      try {
+        require('./db.cjs').assertLedgerPresent()
+      } catch (e) {
+        stats.historyStatus = 'lost'
+        console.error(e.message)
+      }
+    }
     if (stats.historyStatus === 'available') {
       try {
         decisions = require('./history.cjs').coverage(all ? 99999 : days)

@@ -15,7 +15,8 @@ function hook(raw, limit, matched = false) {
     if (!reason) return
     return require('./decisions.cjs').explain(reason)
   } catch (e) {
-    return require('./decisions.cjs').explain(e.code === 'BUSY' ? 'BUSY' : 'VERIFY')
+    const code = ['BUSY', 'LEDGER_MISSING'].includes(e.code) ? e.code : 'VERIFY'
+    return require('./decisions.cjs').explain(code)
   }
 }
 module.exports = hook

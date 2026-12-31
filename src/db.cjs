@@ -2,6 +2,7 @@ const fs = require('node:fs'),
   path = require('node:path')
 const { home, mkdir } = require('./state.cjs')
 const file = path.join(home, 'ledger.sqlite')
+const initialized = path.join(home, 'ledger.initialized')
 const DAY = 86400000
 const schema = `
 CREATE TABLE sessions(id TEXT PRIMARY KEY, used INTEGER DEFAULT 0, extra INTEGER DEFAULT 0, updated INTEGER);
@@ -70,6 +71,12 @@ function sqlite() {
     process.emitWarning = emit
   }
 }
+function assertLedgerPresent() {
+  if (!fs.existsSync(file) && fs.lstatSync(initialized, { throwIfNoEntry: false }))
+    throw Object.assign(Error('Initialized ledger is missing. Restore ledger.sqlite from a trusted backup before resuming.'), {
+      code: 'LEDGER_MISSING',
+    })
+}
 function open(fn, { migration = false, readOnly = false } = {}) {
   const driver = sqlite()
   if (!driver) throw Error('Live features need Node 22.13+ with node:sqlite. Use Node 24 LTS.')
@@ -77,6 +84,7 @@ function open(fn, { migration = false, readOnly = false } = {}) {
     if (fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink())
       throw Error('Refusing linked ledger or state directory')
   }
+  assertLedgerPresent()
   if (readOnly) {
     if (!fs.existsSync(file)) return []
     const reader = new driver.DatabaseSync(file, { readOnly: true })
@@ -101,6 +109,7 @@ function open(fn, { migration = false, readOnly = false } = {}) {
   try {
     db.exec('PRAGMA busy_timeout=' + BUSY_TIMEOUT_MS + ';PRAGMA synchronous=FULL')
     const version = () => db.prepare('PRAGMA user_version').get().user_version
+    if (!version() && fs.existsSync(initialized)) throw Error("Initialized ledger has no schema. Restore it from backup.")
     if (!version())
       transaction(db, () => {
         if (version()) return
@@ -125,6 +134,11 @@ function open(fn, { migration = false, readOnly = false } = {}) {
     )
     if (!migration && db.prepare("SELECT 1 FROM meta WHERE k='migration' AND v='pending'").get())
       throw Error('Migration incomplete. Run migrate --apply.')
+    try {
+      fs.closeSync(fs.openSync(initialized, 'wx', 0o600))
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e
+    }
     return fn(db)
   } catch (e) {
     throw ledgerError(e)
@@ -157,6 +171,7 @@ function add(db, row, day) {
   }
 }
 function preflight() {
+  assertLedgerPresent()
   if (!sqlite()) throw Error('Hook installation needs node:sqlite. Use Node 24 LTS.')
   if (fs.lstatSync(home, { throwIfNoEntry: false })?.isSymbolicLink())
     throw Error('Refusing linked state directory')
@@ -175,4 +190,4 @@ function preflight() {
     { readOnly: true },
   )
 }
-module.exports = { supported, preflight, open, write, transaction, legacy, file, DAY, counter, add }
+module.exports = { assertLedgerPresent, supported, preflight, open, write, transaction, legacy, file, DAY, counter, add }

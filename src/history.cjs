@@ -152,7 +152,9 @@ function record(event, limit, t) {
   })
 }
 function read(days = 30, now = Date.now()) {
-  if (!fs.existsSync(store.file) || Number(process.versions.node.split('.')[0]) < 22) return []
+  if (!store.supported()) return []
+  store.assertLedgerPresent()
+  if (!fs.existsSync(store.file)) return []
   return store.open(
     (db) =>
       db

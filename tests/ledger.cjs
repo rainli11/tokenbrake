@@ -157,3 +157,16 @@ test('read-only ledger waits for a writer and reports persistent contention', as
     }
   }
 })
+test('missing initialized ledger is reported and never silently recreated', () => {
+  const backup = db.file + '.test-backup'
+  fs.renameSync(db.file, backup)
+  try {
+    assert.throws(() => history.read(), { code: 'LEDGER_MISSING' })
+    assert.throws(() => db.preflight(), { code: 'LEDGER_MISSING' })
+    assert.throws(() => db.write(() => {}), { code: 'LEDGER_MISSING' })
+    assert.match(require('../src/hook.cjs')(JSON.stringify(event(99)), 2), /LEDGER_MISSING/)
+    assert.equal(fs.existsSync(db.file), false)
+  } finally {
+    fs.renameSync(backup, db.file)
+  }
+})

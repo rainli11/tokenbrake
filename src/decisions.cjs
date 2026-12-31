@@ -40,6 +40,7 @@ function classify(reason) {
     ],
     ['metering busy', 'METERING_BUSY', 'Transcript changed concurrently. Retry.'],
     ['BUSY', 'LEDGER_BUSY', 'Ledger busy. Retry after maintenance.'],
+    ['LEDGER_MISSING', 'LEDGER_MISSING', 'Initialized ledger is missing. Ask the user to restore it from backup.'],
     ['VERIFY', 'VERIFY_FAILED', 'TokenBrake could not verify delegation. Run doctor.'],
   ]
   const [, code, message] = faults.find(([prefix]) => reason.startsWith(prefix)) || [
