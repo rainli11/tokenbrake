@@ -187,7 +187,7 @@ function failure(e){
 function update(info){
  state=info
  text('mode',snapshot?tr("●  离线演示","● Offline sample"):state.demo?tr("●  临时演示","● Sandbox"):tr("●  仅本机","● Local only"))
- text('scope',state.demo?tr("合成日志 · 示例价格 · 不影响真实项目","Synthetic logs and illustrative rates. Real projects are unaffected."):tr("用量汇总整个日志来源，可能包含多个项目。委派上限只影响指定项目。","Usage covers the full log source, which can include multiple projects. The cap applies to the selected project only."))
+ text('scope',(state.demo?'':(state.sourceLabel||'Claude Code')+' · ')+(state.demo?tr("合成日志 · 示例价格 · 不影响真实项目","Synthetic logs and illustrative rates. Real projects are unaffected."):tr("用量汇总整个日志来源，可能包含多个项目。委派上限只影响指定项目。","Usage covers the full log source, which can include multiple projects. The cap applies to the selected project only.")))
  text('path',state.demo?tr('演示项目','Sample project'):state.project)
  text('badge',state.disabled?tr("已禁用","Disabled"):state.duplicate?tr("重复配置","Duplicate hooks"):state.limit?tr("已配置 ","Configured: ")+state.limit+tr(" 次"," calls"):tr("未安装","Not installed"))
  $('install').disabled=state.disabled

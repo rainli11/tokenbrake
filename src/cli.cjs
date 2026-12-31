@@ -6,7 +6,7 @@ const { doctor } = require('./doctor.cjs')
 const history = require('./history.cjs')
 const maintenance = require('./maintenance.cjs')
 const help = `TokenBrake • Agent/Task limits and optional observed-usage cutoffs
-  ui (--demo | --project DIR [--logs PATH])
+  ui (--demo | --project DIR [--logs PATH | --desktop])
   scan [path | --desktop | --demo] [days] [--all] [--cap N] [--names] [--cache] [--follow-symlinks]
   replay <path> [cap] [--days N | --all]
   install [cap] | uninstall | restore (--original | --id FILE) | backups [--project DIR] [--dry-run]
@@ -59,17 +59,28 @@ module.exports = async function main(cmd, args) {
   }
   if (cmd === 'scan' && pos.length === 1 && /^\d+$/.test(pos[0])) pos.unshift(undefined)
   if (cmd === 'ui') {
+    const desktop = pos.includes('--desktop')
+    if (desktop) {
+      pos.splice(pos.indexOf('--desktop'), 1)
+      if (opt['--logs'] || !opt['--project']) throw Error('Use --desktop with --project only')
+    }
     const demo = pos.length === 1 && pos[0] === '--demo'
     if (
       (demo && (opt['--project'] || opt['--logs'])) ||
       (!demo && (pos.length || !opt['--project']))
     )
-      throw Error('Use ui --demo or ui --project DIR [--logs PATH]')
-    const { url } = await require('./ui.cjs').start({
+      throw Error('Use ui --demo or ui --project DIR [--logs PATH | --desktop]')
+    const { url, server } = await require('./ui.cjs').start({
+      desktop,
       demo,
       project: opt['--project'],
       logs: opt['--logs'],
     })
+    if (process.env.TOKENBRAKE_LAUNCHER === '1') {
+      process.stdin.resume()
+      process.stdin.once('end', () => server.close())
+      server.once('close', () => process.stdin.pause())
+    }
     return emit(
       json
         ? { url }

@@ -4,9 +4,20 @@
 
 想知道哪次会话启动了最多子代理，或者哪些工具反复收到相同参数？TokenBrake 在本地读取 Claude Code 日志，生成离线 HTML 报告。无需账号，不上传日志。项目采用 MIT 许可证，由 OpenAI Codex 生成实现、测试和文档。
 
-## 中文管理台（0.8.2 源码版）
+## Windows x64 便携候选版（0.9.0）
 
-本节需要 0.8.2 源码包和 Node.js 24。Windows 用户可双击 Demo-Windows.cmd，然后打开终端内的私密链接。也可以运行 npm run demo。上方公开的 0.7.3 版尚未包含此命令。解压后在有 cli.cjs 的目录中打开终端，用临时项目试用全部按钮。
+将整个 ZIP 解压到固定、可信的目录，双击 TokenBrake.exe，建议先选演示。启动器未签名，需要 .NET Framework 4.8，app 内已附 Node 24.15.0。运行前请核对来源。关闭启动器会停止管理台，已安装的 Hook 仍会运行。移动目录前请在各项目卸载 Hook。
+
+默认 Claude Code 项目日志目录不存在时，管理台会查找 Windows Claude Desktop 日志。也可以加 --desktop 指定来源。所选项目决定 Hook 安装位置，图表可能包含多个项目。本机 7 份 Desktop 日志的原始 Token 总数与独立统计一致，样本没有委派，无法据此验证拦截效果或账单。
+
+在 Windows 上用官方 Node 解压目录和新的输出目录构建。验证便携包时，将第二条命令的路径换成解压后的 app 目录。
+
+    python windows/build.py C:/node-v24.15.0-win-x64 C:/build/TokenBrake
+    python tests/portable.py C:/build/TokenBrake/app
+
+## 中文管理台（0.9.0 源码版）
+
+本节需要 0.9.0 源码包和 Node.js 24。Windows 用户可双击 Demo-Windows.cmd，然后打开终端内的私密链接。也可以运行 npm run demo。上方公开的 0.7.3 版尚未包含此命令。解压后在有 cli.cjs 的目录中打开终端，用临时项目试用全部按钮。
 
 ~~~sh
 node cli.cjs ui --demo
@@ -26,7 +37,7 @@ node cli.cjs ui --project "D:/Projects/MyApp"
 
 上限滑块可以模拟每会话 1 至 99 次委派。点击预览并确认后才会修改设置并备份，预览两分钟后失效。每日限额与模型价格可在「每日预算与价格」中编辑。用量异常提示只反映当前扫描结果。没有价格时费用显示未知。修改后重启 Claude Code 并按下文检查真实委派。
 
-## 监控与导入（0.8.2）
+## 监控与导入（0.9.0）
 
 - 右上角切换中英文，保留未保存的表单。部分系统诊断仍按原文显示。
 - 顶部显示当天共享账本的已用额度，达到 80% 和 100% 时分别提醒。默认手动更新，可选 10、30、60 秒刷新。隐藏页面会暂停轮询。日志图表仍需重新扫描。开启轮询后保持管理台连接，请用完后按 Ctrl+C 退出。

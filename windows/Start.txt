@@ -1,0 +1,16 @@
+TokenBrake 0.9.0 Alpha · Windows x64
+
+1. 请将整个 ZIP 解压到固定、可信的本地目录，保留 app 子目录。无需安装 Node.js。
+2. 双击 TokenBrake.exe。演示只使用临时设置。选择项目会打开本地管理台，选择目录本身不会安装 Hook。
+3. 项目设置只应用到选定目录。用量图可能覆盖多个项目。每日限额是共用规则，调价前请暂停委派。
+4. 首次安装前备份 ~/.tokenbrake。安装后重启 Claude Code 并检查 /hooks。移动或删除程序前请先在各项目卸载 Hook。
+5. 关闭启动器将停止管理台，已安装的 Hook 仍在。请勿分享管理台私密链接。
+
+需要 Windows x64 和 .NET Framework 4.8。启动器未签名。请核对压缩包来源和哈希。不要关闭系统安全功能。
+该工具不能保证费用上限。Claude Desktop 日志分析不代表 Desktop 支持 Claude Code Hook。
+更多说明见 app/README.zh-CN.md。Node.js 的许可证和第三方声明见 app/LICENSE-node.txt。
+
+Extract the entire archive to a stable trusted directory. Run TokenBrake.exe and choose Demo or Project.
+Keep the app folder in place. Uninstall project hooks before moving the folder. Never share the private URL.
+The launcher is unsigned. Verify the archive before use. Requires Windows x64 and .NET Framework 4.8.
+Desktop log discovery does not establish hook support. Use a provider-side financial limit.

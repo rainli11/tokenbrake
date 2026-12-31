@@ -70,7 +70,7 @@ function model(project, demo) {
   }
   return { state: () => inspect().info, preview, apply }
 }
-async function start({ demo, project, logs }) {
+async function start({ demo, project, logs, desktop = false }) {
   if (demo) {
     project = path.join(require('./state.cjs').home, 'demo-project')
     fs.mkdirSync(project, { recursive: true })
@@ -83,7 +83,13 @@ async function start({ demo, project, logs }) {
       JSON.stringify({ prices: { 'demo-model': [3, 15, 0.3, 3.75] } }),
       { flag: 'wx', mode: 0o600 },
     )
-  const source = demo ? '--demo' : logs ? path.resolve(logs) : undefined
+  const discovery = require('./discovery.cjs')
+  const useDesktop =
+    !demo &&
+    !logs &&
+    (desktop || (!fs.existsSync(discovery.projects) && discovery.desktop().length > 0))
+  const source = demo ? '--demo' : logs ? path.resolve(logs) : useDesktop ? '--desktop' : undefined
+  const sourceLabel = demo ? 'Demo' : logs ? 'JSONL' : useDesktop ? 'Claude Desktop' : 'Claude Code'
   const key = token()
   let origin,
     scanning = false,
@@ -132,11 +138,11 @@ async function start({ demo, project, logs }) {
         case '/limits/apply':
           return send(200, limits.apply(data.id))
         case '/state':
-          return send(200, manager.state())
+          return send(200, { ...manager.state(), sourceLabel })
         case '/preview':
           return send(200, manager.preview(data.action, data.limit))
         case '/apply':
-          return send(200, manager.apply(data.id))
+          return send(200, { ...manager.apply(data.id), sourceLabel })
         case '/audit': {
           if (scanning) return send(409, { error: '扫描进行中' })
           if (![7, 14, 30, 90].includes(data.days)) throw Error('无效时间范围')

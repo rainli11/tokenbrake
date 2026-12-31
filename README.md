@@ -4,9 +4,20 @@
 
 [Download the Alpha](https://github.com/rainli11/tokenbrake/releases/tag/v0.7.3-alpha.1) · [中文快速上手](README.zh-CN.md) · [Give feedback](https://github.com/rainli11/tokenbrake/issues/new?template=feedback.md) · [MIT license](LICENSE)
 
-## Local management console (0.8 source build)
+## Windows x64 portable candidate (0.9.0)
 
-Use Node 24 from the extracted 0.8 source folder. The linked 0.7.3 release predates this command. To try the Chinese interface with synthetic data and disposable settings, run **node cli.cjs ui --demo**.
+Extract the entire ZIP to a trusted permanent folder and run TokenBrake.exe. Choose Demo first. The unsigned launcher requires .NET Framework 4.8 and includes Node 24.15.0 in app. Verify provenance before running. Uninstall project hooks before moving the folder. Closing the launcher stops the console and leaves installed hooks active.
+
+When the default Claude Code projects directory is absent, the console checks Windows Claude Desktop logs. Use --desktop to select them explicitly. The audit can span projects. A local check of seven Desktop logs matched independent raw token totals. They contained no delegations, so client enforcement and billing remain unverified.
+
+Build on Windows with the extracted official Node archive and a fresh destination. To test a downloaded package, point the second command at its extracted app folder.
+
+    python windows/build.py C:/node-v24.15.0-win-x64 C:/build/TokenBrake
+    python tests/portable.py C:/build/TokenBrake/app
+
+## Local management console (0.9 source build)
+
+Use Node 24 from the extracted 0.9 source folder. The linked 0.7.3 release predates this command. To try the Chinese interface with synthetic data and disposable settings, run **node cli.cjs ui --demo**.
 
 For a real project, run **node cli.cjs ui --project "/path/to/project"**. The console binds to IPv4 loopback, uses a random port and prints a private access link. Open the full link in your browser. Do not share it. If you reload, reopen the terminal link. Stop with Ctrl+C or let it expire after 30 idle minutes.
 
@@ -18,7 +29,7 @@ Switch between Chinese and English using the header. Some diagnostics keep their
 
 Import JSON merges rates into your draft by exact model ID. Other models stay in place. Files are limited to 64 KiB and 200 models. Use [prices.example.json](prices.example.json) for the format. The illustrative array lists input, output, cache read and cache creation USD per million tokens. Preview and confirm to save. Export includes draft prices only.
 
-### Daily budgets in the 0.8.2 candidate
+### Daily budgets in the 0.9.0 candidate
 
 Run **npm run demo** or use Demo-Windows.cmd for the sandbox. The budget tab shows ledger usage and flags thresholds at 80%. Demo counts are synthetic. Preview changes before confirming. The editor preserves other fields and stores one prior configuration in limits.previous.json. It never installs hooks automatically. Pause delegations before changing rates. A filesystem replacement and SQLite commit cannot be made crash-atomic together. If interrupted, check the configuration and ledger basis using doctor before resuming.
 
