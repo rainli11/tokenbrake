@@ -1,6 +1,10 @@
 # TokenBrake · Claude Code 用量分析与子代理限次
 
-**0.11.0-alpha.1 本地候选版。** 适用于用量审计和委派提醒。有 Shell 权限的代理可修改配置或关闭 Hook。客户端跳过、出错或超时也可能导致检查失效。金额为估算，真实账单请用服务商侧的限制。本版尚未在 Windows 真实客户端验证拒绝生效。
+**[下载 Windows x64 便携版（免费 ZIP）](https://github.com/rainli11/tokenbrake/releases/download/v0.11.0-alpha.1/TokenBrake-0.11.0-alpha.1-Windows-x64.zip)**
+
+完整解压后双击 **TokenBrake.exe**。点击「停止服务」再选「演示」即可体验样例，无需安装 Claude Code。实时限次需要 Claude Code 和项目 Hook，普通桌面聊天无法验证拦截。
+
+**0.11.0-alpha.1 Windows 预发行版。** 适用于用量审计和委派提醒。有 Shell 权限的代理可修改配置或关闭 Hook。客户端跳过、出错或超时也可能导致检查失效。金额为估算，真实账单请用服务商侧的限制。本版尚未在 Windows 真实客户端验证拒绝生效。
 
 
 [English](README.md) · [版本记录](CHANGELOG.md) · [提交试用反馈](https://github.com/rainli11/tokenbrake/issues/new?template=feedback.md)
@@ -17,7 +21,7 @@ Windows 双击 TokenBrake.exe，源码版运行 **node cli.cjs ui --overview** �
 
 ![合成日志演示](assets/demo.gif)
 
-## Windows x64 便携候选版（0.11.0）
+## Windows x64 便携预发行版（0.11.0）
 
 将整个 ZIP 解压到固定、可信的目录，双击 TokenBrake.exe，建议先选演示。启动器未签名，需要 .NET Framework 4.8，app 内已附 Node 24.15.0。运行前请核对来源。关闭启动器会停止管理台，已安装的 Hook 仍会运行。移动目录前请在各项目卸载 Hook。
 

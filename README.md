@@ -1,6 +1,10 @@
 # TokenBrake for Claude Code
 
-**0.11.0-alpha.1 · Local candidate.** Use this for local visibility and a reminder to stop delegating. An agent with shell access can disable the hook or change its data. Client errors and timeouts may skip checks. Use provider controls for billing. A live denial has yet to be verified on this Windows build.
+**[Download Windows x64 portable ZIP (free)](https://github.com/rainli11/tokenbrake/releases/download/v0.11.0-alpha.1/TokenBrake-0.11.0-alpha.1-Windows-x64.zip)**
+
+Extract the ZIP and open **TokenBrake.exe**. Click **Stop**, then **Demo** to try sample data without Claude Code. Live limits require Claude Code and a project hook. Desktop chat alone cannot verify them.
+
+**0.11.0-alpha.1 · Windows preview.** Use this for local visibility and a reminder to stop delegating. An agent with shell access can disable the hook or change its data. Client errors and timeouts may skip checks. Use provider controls for billing. A live denial has yet to be verified on this Windows build.
 
 **See which sessions use the most tokens, find repeated tool calls, and cap future subagent delegations.** TokenBrake reads local Claude Code transcripts and builds an offline HTML report.
 
@@ -16,7 +20,7 @@ This view cannot install hooks or change budgets. It skips the persistent audit 
 
 ![English walkthrough with synthetic logs](assets/demo.gif)
 
-## Windows x64 portable candidate (0.11.0)
+## Windows x64 portable preview (0.11.0)
 
 Extract the entire ZIP to a trusted permanent folder and run TokenBrake.exe. Usage opens automatically. Stop the service to change modes. The unsigned launcher requires .NET Framework 4.8 and includes Node 24.15.0 in app. Verify provenance before running. Uninstall project hooks before moving the folder. Closing the launcher stops the console and leaves installed hooks active.
 
@@ -41,7 +45,7 @@ Switch between Chinese and English using the header. Some diagnostics keep their
 
 Import JSON merges rates into your draft by exact model ID. Other models stay in place. Files are limited to 64 KiB and 200 models. Use [prices.example.json](prices.example.json) for the format. The illustrative array lists input, output, cache read and cache creation USD per million tokens. Preview and confirm to save. Export includes draft prices only.
 
-### Daily budgets in the 0.11.0 candidate
+### Daily budgets in the 0.11.0 preview
 
 Run **npm run demo** or use Demo-Windows.cmd for the sandbox. The budget tab shows ledger usage and flags thresholds at 80%. Demo counts are synthetic. Preview changes before confirming. The editor preserves other fields and stores one prior configuration in limits.previous.json. It never installs hooks automatically. Pause delegations before changing rates. A filesystem replacement and SQLite commit cannot be made crash-atomic together. If interrupted, check the configuration and ledger basis using doctor before resuming.
 
