@@ -592,7 +592,7 @@ function renderLimits(info){
  }
  const notices=[]
  if(info.usage?.projectChanged)notices.push(tr('项目映射已更改，旧调用仍计入原项目。','Earlier calls remain with their original project IDs.'))
- if(info.usage?.gaps)notices.push(tr('账本有计量缺口，请运行 doctor --metering。','Metering gaps detected. Run doctor --metering.'))
+ if(info.usage?.gaps)notices.push(tr(`账本有 ${info.usage.gaps} 项计量缺口。运行 doctor --metering 查看来源，修复后对相关转写运行 bootstrap "文件路径" --rescan，再复查。`,`Ledger has ${info.usage.gaps} metering gap(s). Run doctor --metering to inspect sources. After repair, run bootstrap "FILE" --rescan on affected transcripts and check again.`))
  if(info.values?.dailyEstimatedUSD)notices.push(info.usage?.pricePolicy==='strict'?tr('严格模式下缺价会暂停委派。','Missing rates block delegation.'):tr('缺价时只计算已知费用。','Only known rates count toward cost.'))
  text('coverage',state.demo?'':notices.join(' '))
  $('emptyRates').hidden=false

@@ -27,7 +27,8 @@ function validate(obj) {
       if (typeof value !== 'string') throw Error('Invalid timezone')
       new Intl.DateTimeFormat('en', { timeZone: value })
     } else if (name === 'dailyReset') {
-      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) throw Error('Use HH:MM')
+      if (typeof value !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value))
+        throw Error('Use HH:MM')
     } else if (name === 'projectIds') {
       if (
         !value ||

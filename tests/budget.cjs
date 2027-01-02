@@ -8,6 +8,9 @@ const now=Date.now(),set=v=>fs.writeFileSync(budget.file,JSON.stringify(v))
 const event=(session,cwd=home)=>({session_id:session,tool_use_id:'one',cwd,tool_name:'Task'})
 test('invalid limits do not silently disable enforcement',()=>{
   for(const v of [{bad:1},{burst:{calls:1}},{projectDailyCalls:0}])assert.throws(()=>budget.validate(v))
+  assert.throws(()=>budget.validate({dailyReset:['00:00']}))
+  assert.doesNotThrow(()=>budget.validate({dailyReset:'00:00'}))
+  assert.throws(()=>budget.validate({prices:{m:[0,0,0,0]},dailyEstimatedUSD:1,dailyReset:['00:00']}))
 })
 test('cross-session caps, retry, burst and day boundary',()=>{
   const t=Date.UTC(2025,0,1,23,59,0)

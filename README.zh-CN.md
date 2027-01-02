@@ -6,6 +6,8 @@
 
 **0.12.0-alpha.1 源码预览版。** 适用于用量审计和委派提醒。有 Shell 权限的代理可以修改配置或关闭 Hook。本地限额是提醒与自我约束，不是安全边界。客户端跳过、出错或超时也可能导致检查失效。金额为估算，真实账单请用服务商侧的限制。真实在线模型行为仍未验证。
 
+发布验证入口见 [0.12 发布前检查](RELEASE-CHECKLIST.zh-CN.md)。当前版本的自动化测试使用合成数据和本地模拟模型，不能替代真实客户端核验。
+
 
 [English](README.md) · [版本记录](CHANGELOG.md) · [提交试用反馈](https://github.com/rainli11/tokenbrake/issues/new?template=feedback.md)
 

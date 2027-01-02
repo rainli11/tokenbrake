@@ -18,6 +18,7 @@
     "limits.example.json",
     "prices.example.json",
     "README.zh-CN.md",
+    "RELEASE-CHECKLIST.zh-CN.md",
     "CHANGELOG.md",
     "assets",
     "dashboard.png"
@@ -28,6 +29,8 @@
     "perf": "node --max-old-space-size=128 tests/perf.cjs",
     "hot": "node tests/hot.cjs",
     "hot:e2e": "python tests/hot-e2e.py",
+    "release:check": "npm test && npm run release:python && npm run perf && npm run hot && npm run hot:e2e && npm pack --dry-run --cache .npm-cache-temp",
+    "release:python": "python test.py",
     "coverage": "node --test --experimental-test-coverage tests/unit.cjs tests/regression.cjs tests/budget.cjs tests/view.cjs tests/ledger.cjs tests/meter.cjs tests/health.cjs tests/ui.cjs tests/limits-editor.cjs",
     "lint": "node tests/lint.cjs"
   }

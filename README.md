@@ -4,7 +4,9 @@
 
 Extract the ZIP and open **TokenBrake.exe**. Click **Stop**, then **Demo** to try sample data without Claude Code. Live limits require Claude Code and a project hook. Desktop chat alone cannot verify them.
 
-**0.12.0-alpha.1 · Source preview.** Use this for local visibility and a reminder to pause delegation. An agent with shell access can disable the hook or change its data. Client errors and timeouts may skip checks. Use provider controls for billing. A live denial has yet to be verified on this Windows build.
+**0.12.0-alpha.1 · Source preview.** Use this for local visibility and a reminder to pause delegation. An agent with shell access can disable the hook or change its data. Client errors and timeouts may skip checks. Use provider controls for billing. Automated client checks use a synthetic local model. Run the manual release checklist before claiming live-provider behavior.
+
+See the [0.12 release checklist](RELEASE-CHECKLIST.zh-CN.md) for automated gates and manual verification still required. Synthetic tests do not establish behavior with every live client or model.
 
 **See which sessions use the most tokens, find repeated tool calls, and apply a local guardrail to future subagent delegations.** TokenBrake reads local Claude Code transcripts and builds an offline HTML report.
 
