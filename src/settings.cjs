@@ -8,8 +8,14 @@ function config(limit) {
   const paths = [process.execPath, cli].map((p) => p.replaceAll('\\', '/'))
   if (paths.some((p) => /["$%!`\r\n]/.test(p))) throw Error('Use a simple installation path')
   const command =
-    '"' + paths[0] + '" "' + paths[1] + '" hook ' + cap(limit) + ' --tokenbrake-v2 || exit 2'
-  return { matcher, hooks: [{ type: 'command', command }] }
+    '"' +
+    paths[0] +
+    '" --disable-warning=ExperimentalWarning "' +
+    paths[1] +
+    '" hook ' +
+    cap(limit) +
+    ' --tokenbrake-v2 || exit 2'
+  return { matcher, hooks: [{ type: 'command', statusMessage: 'TokenBrake', command }] }
 }
 const samples = ['PostToolUse', 'Stop', 'SubagentStop']
 function handlers(limit) {
@@ -18,7 +24,14 @@ function handlers(limit) {
   const hooks = { PreToolUse: [pre] }
   for (const name of samples) {
     const entry = {
-      hooks: [{ type: 'command', command, ...(name === 'Stop' ? { async: true } : {}) }],
+      hooks: [
+        {
+          type: 'command',
+          statusMessage: 'TokenBrake',
+          command,
+          ...(name === 'Stop' ? { async: true } : {}),
+        },
+      ],
     }
     if (name === 'PostToolUse') entry.matcher = matcher
     hooks[name] = [entry]
@@ -57,12 +70,20 @@ function parse(raw, file) {
     throw Error(file + ': invalid hooks structure')
   return obj
 }
-const owned = (h) =>
-  h?.type === 'command' &&
-  typeof h.command === 'string' &&
-  /^(?:node|"[^"]*\/node(?:\.exe)?") "[^"]+\/cli\.cjs" hook [1-9]\d? --tokenbrake-v[12](?: \|\| exit 2)?$/.test(
-    h.command,
-  )
+// statusMessage is a supported Claude Code hook field. Legacy commands still
+// need the exact TokenBrake argument and script layout to qualify.
+function belongs(h, mode) {
+  if (h?.type !== 'command' || typeof h.command !== 'string') return false
+  const command = h.command.replaceAll('\\', '/')
+  const match =
+    /^(node|"[^"]+")( --disable-warning=ExperimentalWarning)? "[^"]+\/cli\.cjs" (hook [1-9]\d?|meter) --tokenbrake-v[12](?: \|\| exit 2)?$/.exec(
+      command,
+    )
+  if (!match || !match[3].startsWith(mode)) return false
+  if (h.statusMessage != null) return h.statusMessage === 'TokenBrake'
+  return !match[2] && /^(node|"[^"]*\/node(?:\.exe)?")$/.test(match[1])
+}
+const owned = (h) => belongs(h, 'hook')
 function plan(raw, file, action, limit) {
   const settings = parse(raw, file),
     next = [],
@@ -79,13 +100,7 @@ function plan(raw, file, action, limit) {
         kept.push(e)
         continue
       }
-      const hooks = e.hooks.filter(
-        (h) =>
-          !(
-            h?.type === 'command' &&
-            /^"[^"]*\/node(?:\.exe)?" "[^"]+\/cli\.cjs" meter --tokenbrake-v2$/.test(h.command)
-          ),
-      )
+      const hooks = e.hooks.filter((h) => !belongs(h, 'meter'))
       if (hooks.length === e.hooks.length) kept.push(e)
       else {
         removed.push(e)
@@ -127,9 +142,7 @@ function summary(raw, file) {
     (name) =>
       Array.isArray(obj.hooks?.[name]) &&
       obj.hooks[name].some(
-        (e) =>
-          Array.isArray(e?.hooks) &&
-          e.hooks.some((h) => h?.command?.endsWith?.(' meter --tokenbrake-v2')),
+        (e) => Array.isArray(e?.hooks) && e.hooks.some((h) => belongs(h, 'meter')),
       ),
   )
   return 'cap: ' + (caps.join(', ') || 'none') + ' | samplers: ' + (active.join(', ') || 'none')

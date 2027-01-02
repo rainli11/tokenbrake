@@ -39,7 +39,7 @@ try:
             assert len(post('audit',days=30)['rows'])==1
             assert post('apply',id=post('preview',action='install',limit=2)['id'])['limit']==2
             command = json.loads(settings.read_bytes())['hooks']['PreToolUse'][-1]['hooks'][0]['command']
-            assert command == f'"{node.as_posix()}" "{cli.as_posix()}" hook 2 --tokenbrake-v2 || exit 2'
+            assert command == f'"{node.as_posix()}" --disable-warning=ExperimentalWarning "{cli.as_posix()}" hook 2 --tokenbrake-v2 || exit 2'
 
             def denied(i, session='demo', name='Agent'):
                 event = dict(tool_name=name,session_id=session,tool_use_id=str(i),tool_input={},

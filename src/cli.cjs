@@ -1,3 +1,4 @@
+const issueStatus = require('./metering-issues.cjs')
 const fs = require('node:fs'),
   path = require('node:path')
 const { cap } = require('./policy.cjs')
@@ -5,7 +6,7 @@ const settings = require('./settings.cjs')
 const { doctor } = require('./doctor.cjs')
 const history = require('./history.cjs')
 const maintenance = require('./maintenance.cjs')
-const help = `TokenBrake • Agent/Task limits and optional observed-usage cutoffs
+const help = `TokenBrake • Local audit and Agent/Task reminders. Shell access can bypass hooks.
   ui (--overview | --demo | --project DIR [--logs PATH | --desktop])
   scan [path | --desktop | --demo] [days] [--all] [--cap N] [--names] [--cache] [--follow-symlinks]
   replay <path> [cap] [--days N | --all]
@@ -267,6 +268,7 @@ module.exports = async function main(cmd, args) {
           const now = Date.now()
           const result = budget.sync(db, path.resolve(arg), limits, now, {
             full: true,
+            verifyPolicy: true,
             reset: !!opt['--rescan'],
           })
           const issues = db
@@ -274,9 +276,7 @@ module.exports = async function main(cmd, args) {
               'SELECT kind,position AS byteOffset,n FROM issues WHERE source=? AND day=? ORDER BY position',
             )
             .all(result.source, budget.clock(limits)(now))
-          const gaps = issues.filter(
-            (issue) => issue.kind !== 'model missing price' || limits.dailyEstimatedUSD,
-          )
+          const gaps = issues.filter((issue) => issueStatus.relevant(issue, limits))
           return { ...result, issues, ready: !result.more && !result.partial && !gaps.length }
         }),
       )
@@ -289,14 +289,17 @@ module.exports = async function main(cmd, args) {
     if (!files.size) throw Error('Missing transcript path')
     for (const file of files) {
       try {
-        const r = store.open((db) =>
-          budget.sync(db, file, limits, Date.now(), { full: event.hook_event_name === 'Stop' }),
-        )
-        store.write((db) =>
-          db
-            .prepare('INSERT OR REPLACE INTO meta VALUES(?,?)')
-            .run('sample:' + event.hook_event_name, String(Date.now())),
-        )
+        const r = store.open((db) => {
+          const result = budget.sync(db, file, limits, Date.now(), {
+            full: event.hook_event_name === 'Stop',
+            verifyPolicy: true,
+          })
+          db.prepare('INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)').run(
+            'sample:' + event.hook_event_name,
+            String(Date.now()),
+          )
+          return result
+        })
         if (r.more) console.error('Incomplete usage. Run bootstrap <file>.')
       } catch (e) {
         console.error('Usage sampling failed:', e.code || e.message)

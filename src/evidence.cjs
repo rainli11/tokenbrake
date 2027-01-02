@@ -62,7 +62,13 @@ function probe() {
       const start = performance.now()
       const r = require('node:child_process').spawnSync(
         process.execPath,
-        [path.resolve(__dirname, '../cli.cjs'), 'hook', '1', '--tokenbrake-v2'],
+        [
+          '--disable-warning=ExperimentalWarning',
+          path.resolve(__dirname, '../cli.cjs'),
+          'hook',
+          '1',
+          '--tokenbrake-v2',
+        ],
         {
           env: { ...process.env, BRAKE_HOME: home },
           encoding: 'utf8',

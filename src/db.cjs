@@ -58,21 +58,7 @@ function supported(version = process.versions.node) {
 }
 function sqlite() {
   if (!supported()) return
-  // Node 22 emits this warning synchronously during module loading.
-  const emit = process.emitWarning
-  try {
-    process.emitWarning = function (message, type, ...args) {
-      if (
-        type === 'ExperimentalWarning' &&
-        String(message).startsWith('SQLite is an experimental feature')
-      )
-        return
-      return emit.call(this, message, type, ...args)
-    }
-    return process.getBuiltinModule?.('node:sqlite')
-  } finally {
-    process.emitWarning = emit
-  }
+  return process.getBuiltinModule('node:sqlite')
 }
 function assertLedgerPresent() {
   if (!fs.existsSync(file) && fs.lstatSync(initialized, { throwIfNoEntry: false }))
@@ -127,6 +113,7 @@ function open(fn, { migration = false, readOnly = false } = {}) {
       if (actual.toUpperCase() !== mode) throw Error('Requested journal mode unavailable')
     }
     const version = () => db.prepare('PRAGMA user_version').get().user_version
+    const upgrading = version() > 0 && version() < 3
     if (!version() && fs.existsSync(initialized))
       throw Error('Initialized ledger has no schema. Restore it from backup.')
     if (!version())
@@ -135,7 +122,7 @@ function open(fn, { migration = false, readOnly = false } = {}) {
         if (!migration && legacy())
           throw Error('Legacy state found. Stop older hooks and run migrate --apply.')
         db.exec(schema)
-        if (migration) db.exec("INSERT INTO meta VALUES ('migration','pending')")
+        if (migration) db.exec("INSERT INTO meta(k,v) VALUES ('migration','pending')")
       })
     if (version() === 1)
       transaction(db, () => {
@@ -147,10 +134,18 @@ function open(fn, { migration = false, readOnly = false } = {}) {
         CREATE INDEX issueDay ON issues(day);
         PRAGMA user_version=2;`)
       })
-    if (version() !== 2) throw Object.assign(Error('Unsupported ledger schema'), { code: 'SCHEMA' })
-    db.exec(
-      'CREATE TABLE IF NOT EXISTS usage_models(day INTEGER,msg TEXT,model TEXT,PRIMARY KEY(day,msg))',
-    )
+    if (version() === 2)
+      transaction(db, () => {
+        if (version() !== 2) return
+        db.exec(`
+          CREATE TABLE IF NOT EXISTS usage_models(day INTEGER,msg TEXT,model TEXT,PRIMARY KEY(day,msg));
+          CREATE TABLE IF NOT EXISTS policy_commit(singleton INTEGER PRIMARY KEY CHECK(singleton=1), revision TEXT NOT NULL, previous TEXT, current TEXT NOT NULL);
+          CREATE TABLE observation_time(day INTEGER,msg TEXT,time INTEGER,PRIMARY KEY(day,msg));
+          CREATE INDEX observation_clock ON observation_time(time);
+          PRAGMA user_version=3;`)
+        if (upgrading) db.exec("INSERT OR IGNORE INTO meta(k,v) VALUES('legacyPricing','strict')")
+      })
+    if (version() !== 3) throw Object.assign(Error('Unsupported ledger schema'), { code: 'SCHEMA' })
     if (!migration && db.prepare("SELECT 1 FROM meta WHERE k='migration' AND v='pending'").get())
       throw Error('Migration incomplete. Run migrate --apply.')
     try {
@@ -166,11 +161,23 @@ function open(fn, { migration = false, readOnly = false } = {}) {
   }
 }
 const write = (fn) => open((db) => transaction(db, fn))
+const statements = new WeakMap()
+function statement(db, sql) {
+  let cache = statements.get(db)
+  if (!cache) {
+    cache = new Map()
+    statements.set(db, cache)
+  }
+  if (!cache.has(sql)) cache.set(sql, db.prepare(sql))
+  return cache.get(sql)
+}
 function counter(db, day, project) {
-  return db.prepare('SELECT n FROM totals WHERE day=? AND project=?').get(day, project)?.n || 0
+  return statement(db, 'SELECT n FROM totals WHERE day=? AND project=?').get(day, project)?.n || 0
 }
 function add(db, row, day) {
-  db.prepare('INSERT INTO events VALUES(?,?,?,?,?,?,?,?,?,?)').run(
+  db.prepare(
+    'INSERT INTO events(time,session,request,project,tool,decision,reason,cap,policy,live) VALUES(?,?,?,?,?,?,?,?,?,?)',
+  ).run(
     row.time,
     row.session,
     row.request,
@@ -184,7 +191,7 @@ function add(db, row, day) {
   )
   if (row.decision === 'ALLOW') {
     const inc = db.prepare(
-      'INSERT INTO totals VALUES(?,?,1) ON CONFLICT(day,project) DO UPDATE SET n=n+1',
+      'INSERT INTO totals(day,project,n) VALUES(?,?,1) ON CONFLICT(day,project) DO UPDATE SET n=n+1',
     )
     for (const project of ['*', row.project]) inc.run(day, project)
   }
@@ -201,7 +208,7 @@ function preflight() {
   open(
     (db) => {
       const version = db.prepare('PRAGMA user_version').get().user_version
-      if (version !== 1 && version !== 2)
+      if (![1, 2, 3].includes(version))
         throw Error('Unsupported or uninitialized ledger. Run doctor.')
       if (db.prepare("SELECT 1 FROM meta WHERE k='migration' AND v='pending'").get())
         throw Error('Migration incomplete. Run migrate --apply.')
@@ -220,5 +227,6 @@ module.exports = {
   file,
   DAY,
   counter,
+  statement,
   add,
 }

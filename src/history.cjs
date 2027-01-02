@@ -1,3 +1,5 @@
+const { decideAdmission } = require('./admission.cjs')
+const issueStatus = require('./metering-issues.cjs')
 const fs = require('node:fs'),
   path = require('node:path')
 const { sessionKey: key } = require('./policy.cjs')
@@ -33,7 +35,7 @@ function record(event, limit, t) {
   const project = projectKey(event.cwd, limits.projectIds)
   return store.open((db) => {
     const identity = () => {
-      db.exec("INSERT OR IGNORE INTO meta VALUES('identityKey',hex(randomblob(32)))")
+      db.exec("INSERT OR IGNORE INTO meta(k,v) VALUES('identityKey',hex(randomblob(32)))")
       const secret = db.prepare("SELECT v FROM meta WHERE k='identityKey'").get().v
       return require('node:crypto')
         .createHmac('sha256', secret)
@@ -93,7 +95,7 @@ function record(event, limit, t) {
       } else {
         reason = problem
         try {
-          budget.ensureBasis(db, limits)
+          if (!problem) budget.ensureBasis(db, limits, now)
         } catch (e) {
           if (e.code !== 'BASIS') throw e
           reason = e.message
@@ -102,39 +104,36 @@ function record(event, limit, t) {
           volume = budget.volume(db, day)
           const issue = db
             .prepare(
-              "SELECT kind FROM issues WHERE source=? AND day=? AND (kind!='model missing price' OR ?=1) LIMIT 1",
+              "SELECT kind FROM issues WHERE (source=? OR source='pricing') AND day=? AND " +
+                issueStatus.active,
             )
-            .get(budget.sourceKey(event.transcript_path), day, limits.dailyEstimatedUSD ? 1 : 0)
-          if (issue && limits.meteringErrorPolicy !== 'warn')
-            reason = issue.kind + '; run doctor --metering and bootstrap <file> --rescan'
+            .all(budget.sourceKey(event.transcript_path), day, issueStatus.priceActive(limits))
+            .find((item) => issueStatus.blocks(item, limits, db))
+          if (issue) reason = issue.kind + '; run doctor --metering and bootstrap <file> --rescan'
         }
       }
       if (!previous && !reason) {
         const current = db.prepare('SELECT used,extra FROM sessions WHERE id=?').get(session)
-        if (current && current.used >= limit + current.extra) reason = 'session'
-        else if (limits.globalDailyCalls && store.counter(db, day, '*') >= limits.globalDailyCalls)
-          reason = 'globalDailyCalls'
-        else if (
-          limits.projectDailyCalls &&
-          store.counter(db, day, project) >= limits.projectDailyCalls
-        )
-          reason = 'projectDailyCalls'
-        else if (
-          limits.burst &&
-          db
-            .prepare(
-              "SELECT 1 FROM events WHERE decision='ALLOW' AND time>? ORDER BY time DESC LIMIT 1 OFFSET ?",
-            )
-            .get(now - 1000 * limits.burst.seconds, limits.burst.calls - 1)
-        )
-          reason = 'burst'
-        else if (limits.dailyObservedTokens && volume.tokens >= limits.dailyObservedTokens)
-          reason = 'dailyObservedTokens'
-        else if (limits.dailyEstimatedUSD && volume.usd >= limits.dailyEstimatedUSD)
-          reason = 'dailyEstimatedUSD'
+        reason = decideAdmission(limits, {
+          limit,
+          current,
+          volume,
+          globalCalls: () => store.counter(db, day, '*'),
+          projectCalls: () => store.counter(db, day, project),
+          burstReached: () =>
+            db
+              .prepare(
+                "SELECT 1 FROM events WHERE decision='ALLOW' AND time>? ORDER BY time DESC LIMIT 1 OFFSET ?",
+              )
+              .get(now - 1000 * limits.burst.seconds, limits.burst.calls - 1),
+        })
         if (!reason) {
-          db.prepare('INSERT INTO identities VALUES(?,?,?)').run(session, request, digest)
-          db.prepare('INSERT INTO slots VALUES(?,?)').run(session, request)
+          db.prepare('INSERT INTO identities(session,request,digest) VALUES(?,?,?)').run(
+            session,
+            request,
+            digest,
+          )
+          db.prepare('INSERT INTO slots(session,request) VALUES(?,?)').run(session, request)
           db.prepare(
             'INSERT INTO sessions(id,used,updated) VALUES(?,1,?) ON CONFLICT(id) DO UPDATE SET used=used+1,updated=excluded.updated',
           ).run(session, now)
@@ -151,7 +150,7 @@ function record(event, limit, t) {
         code: require('./decisions.cjs').classify(reason).code,
         ms: Math.ceil(performance.now() - started),
       }
-      db.prepare('INSERT OR REPLACE INTO meta VALUES(?,?)').run(
+      db.prepare('INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)').run(
         'lastHook:' + project,
         JSON.stringify(timing),
       )

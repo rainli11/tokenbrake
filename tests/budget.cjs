@@ -43,3 +43,22 @@ test('audit correlates real decisions and marks gaps',async()=>{
   const {rows:[r]}=await require('../src/audit.cjs').audit(src,{all:true})
   assert.deepEqual([r.admitted,r.denied,r.unmatched],[1,1,1])
 })
+
+test('clock changes rebuild recent calls without resetting global totals', () => {
+  const t = Date.UTC(2030, 0, 1, 20)
+  set({ globalDailyCalls: 1 })
+  assert.equal(record(event('reset-a'), 99, t), undefined)
+  set({ globalDailyCalls: 1, dailyReset: '02:00' })
+  assert.equal(record(event('reset-b'), 99, t + 1), 'globalDailyCalls')
+  assert.equal(record(event('reset-a'), 99, t + 2), undefined)
+})
+test('pure admission thresholds are monotone for all call limits', () => {
+  const { decideAdmission } = require('../src/admission.cjs')
+  for (let limit = 1; limit <= 99; limit++) {
+    for (let used = 0; used <= 100; used++) {
+      assert.equal(decideAdmission({ globalDailyCalls: limit }, {
+        limit: 99, globalCalls: () => used,
+      }), used >= limit ? 'globalDailyCalls' : undefined)
+    }
+  }
+})

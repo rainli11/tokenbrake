@@ -28,11 +28,6 @@ function restore(target, content) {
 }
 // A committed row is authoritative. Keep the filesystem journal only for recovery
 // of previous releases or when the process exits before SQLite commits.
-function ensureTable(db) {
-  db.exec(
-    'CREATE TABLE IF NOT EXISTS policy_commit(singleton INTEGER PRIMARY KEY CHECK(singleton=1), revision TEXT NOT NULL, previous TEXT, current TEXT NOT NULL)',
-  )
-}
 function recover(db) {
   const pending = raw(journal)
   if (pending === null) return
@@ -47,7 +42,6 @@ function recover(db) {
   for (const config of [before, after]) {
     if (config !== null) JSON.parse(config.replace(/^\uFEFF/, ''))
   }
-  ensureTable(db)
   const saved = db
     .prepare('SELECT revision,previous,current FROM policy_commit WHERE singleton=1')
     .get()
@@ -87,7 +81,8 @@ function stage(db, id, before, after) {
   if (raw(file) !== before) throw Error('Configuration changed before saving. Preview again.')
   replace(journal, JSON.stringify({ id, before, after }))
   replace(file, after)
-  ensureTable(db)
-  db.prepare('INSERT OR REPLACE INTO policy_commit VALUES(1,?,?,?)').run(id, before, after)
+  db.prepare(
+    'INSERT OR REPLACE INTO policy_commit(singleton,revision,previous,current) VALUES(1,?,?,?)',
+  ).run(id, before, after)
 }
 module.exports = { registerLimits, readLimits, replace, recover, settle, stage }

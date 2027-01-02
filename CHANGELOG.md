@@ -1,5 +1,12 @@
 # TokenBrake release notes
 
+## 0.12.0-alpha.1
+
+- Migrate v1/v2 ledgers to v3. Back up before first use and reinstall hooks.
+- Rebuild bounded daily counters and timed usage when the clock changes. Preserve historical project IDs.
+- Separate unknown rates from structural gaps and share transcript normalization.
+- Resume polling after transient errors. Test installed command latency and the extracted Windows client path.
+
 ## 0.11.0-alpha.1 · local candidate
 
 - Start the Windows launcher in local usage overview mode. Install no hooks on startup.

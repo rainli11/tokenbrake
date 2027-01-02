@@ -25,12 +25,17 @@ function classify(reason) {
     [
       'model missing price',
       'PRICE_MISSING',
-      'Check prices, run doctor --repair after price changes, then bootstrap <file.jsonl> --rescan.',
+      'Add the missing rate or correct the model ID and rescan the transcript.',
     ],
     [
       'request ID reused',
       'REQUEST_CONFLICT',
       'Request ID already admitted with different input. Check the client request.',
+    ],
+    [
+      'missing price model ID',
+      'PRICE_MISSING',
+      'Missing model ID. Check the transcript and rescan.',
     ],
     ['policy changed', 'POLICY_CHANGED', 'Stop hooks and run doctor --repair.'],
     [

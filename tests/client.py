@@ -1,6 +1,7 @@
 """Run a real Claude Code client against a synthetic Messages API."""
 import json, os, pathlib, subprocess, http.server, threading, sys, uuid, shutil
-app = pathlib.Path(__file__).resolve().parents[1] / 'cli.cjs'
+app = pathlib.Path(sys.argv[2]).resolve(strict=True) if len(sys.argv) > 2 else pathlib.Path(__file__).resolve().parents[1] / 'cli.cjs'
+node = str(pathlib.Path(sys.argv[3]).resolve(strict=True)) if len(sys.argv) > 3 else 'node'
 exe = pathlib.Path(sys.argv[1]).resolve(strict=True)
 
 class Server(http.server.BaseHTTPRequestHandler):
@@ -45,7 +46,7 @@ def exercise(base, server):
     project=base/'fixture project'
     project.mkdir()
     def cli(*args):
-        return json.loads(subprocess.check_output(['node',str(app),*args,'--json'],env=env,cwd=project))
+        return json.loads(subprocess.check_output([node,str(app),*args,'--json'],env=env,cwd=project))
     cli('install','1','--project','.')
     def run_client(persist=False):
         Server.issued = Server.denied = False

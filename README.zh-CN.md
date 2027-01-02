@@ -1,15 +1,25 @@
 # TokenBrake · Claude Code 用量分析与子代理限次
 
-**[下载 Windows x64 便携版（免费 ZIP）](https://github.com/rainli11/tokenbrake/releases/download/v0.11.0-alpha.1/TokenBrake-0.11.0-alpha.1-Windows-x64.zip)**
+**[下载已发布的 0.11 Windows x64 便携版（免费 ZIP）](https://github.com/rainli11/tokenbrake/releases/download/v0.11.0-alpha.1/TokenBrake-0.11.0-alpha.1-Windows-x64.zip)**
 
 完整解压后双击 **TokenBrake.exe**。点击「停止服务」再选「演示」即可体验样例，无需安装 Claude Code。实时限次需要 Claude Code 和项目 Hook，普通桌面聊天无法验证拦截。
 
-**0.11.0-alpha.1 Windows 预发行版。** 适用于用量审计和委派提醒。有 Shell 权限的代理可修改配置或关闭 Hook。客户端跳过、出错或超时也可能导致检查失效。金额为估算，真实账单请用服务商侧的限制。本版尚未在 Windows 真实客户端验证拒绝生效。
+**0.12.0-alpha.1 源码预览版。** 适用于用量审计和委派提醒。有 Shell 权限的代理可以修改配置或关闭 Hook。本地限额是提醒与自我约束，不是安全边界。客户端跳过、出错或超时也可能导致检查失效。金额为估算，真实账单请用服务商侧的限制。真实在线模型行为仍未验证。
 
 
 [English](README.md) · [版本记录](CHANGELOG.md) · [提交试用反馈](https://github.com/rainli11/tokenbrake/issues/new?template=feedback.md)
 
 想知道哪次会话启动了最多子代理，或者哪些工具反复收到相同参数？TokenBrake 在本地读取 Claude Code 日志，生成离线 HTML 报告。无需账号，不上传日志。项目采用 MIT 许可证，由 OpenAI Codex 生成实现、测试和文档。
+
+## 从旧版升级
+
+暂停旧 Hook，备份整个 ~/.tokenbrake 后再升级并重新安装 Hook。首次写入会将 v1、v2 账本升级到 v3。降级请恢复备份，避免不同版本共用账本。
+
+新账本遇到未知模型价格时会告警，已知费用、Token 和次数仍参与限额。旧账本保留严格策略。可在 limits.json 设置 **missingPricePolicy** 为 **strict** 或 **warn**，未设置时优先沿用显式 meteringErrorPolicy。缺少模型 ID、损坏记录和计量积压仍可能阻止委派。查看 **doctor --metering**，修复后用 **bootstrap 文件路径 --rescan** 重查。
+
+修改日界会自动重建当天次数，按记录时间调整近期用量。每类最多自动处理 5,000 条，更多记录请暂停 Hook 后运行 **doctor --repair**。若旧记录缺时间，请先恢复原时区和日界，补扫后再更改。旧调用保留原项目归属，新 ID 独立计数，全局计数保留。
+
+审计和计量按预算日与消息 ID 合并快照，每项取最大值。同一消息出现在多个会话时归入首先读取的会话。单行上限 8 MiB，单次审计最多 5 万会话、每分片 10 万个不同标识，超出时请缩短日期范围或选择单一项目。便携包和源码分别使用真实客户端与本机模拟模型测试，不能证明在线服务行为。
 
 ## 首次打开
 
@@ -32,9 +42,9 @@ Windows 双击 TokenBrake.exe，源码版运行 **node cli.cjs ui --overview** �
     python windows/build.py C:/node-v24.15.0-win-x64 C:/build/TokenBrake
     python tests/portable.py C:/build/TokenBrake/app
 
-## 中文管理台（0.11.0 源码版）
+## 中文管理台（0.12.0 源码版）
 
-本节需要 0.11.0 源码包和 Node.js 24。Windows 用户可双击 Demo-Windows.cmd，然后打开终端内的私密链接。也可以运行 npm run demo。解压后在有 cli.cjs 的目录中打开终端，用临时项目试用全部按钮。
+本节需要 0.12.0 源码包和 Node.js 24。Windows 用户可双击 Demo-Windows.cmd，然后打开终端内的私密链接。也可以运行 npm run demo。解压后在有 cli.cjs 的目录中打开终端，用临时项目试用全部按钮。
 
 ~~~sh
 node cli.cjs ui --demo
@@ -150,7 +160,6 @@ node cli.cjs uninstall --project "D:/Projects/MyApp"
 ## 规则变更与维护
 
 - 运行 **node cli.cjs limits --from candidate.json** 先预览，再加 **--apply** 保存。文件只接受四种日限额和价格表，省略的日限额和价格会清空，其他设置保留。手写文件在 Hook 成功读取后登记。主动停用全部规则请保存空对象 {}，直接删除文件可能导致拒绝。
-- 美元限额关闭时单改价格不会锁住委派。启用美元限额后优先在管理台调价。手动变更时区、日界、项目映射或生效价格后，用 **doctor --json** 查看 migrationPreview。暂停委派并备份整个状态目录，再执行 **doctor --repair**，按需重扫日志。历史项目归属无法自动转换。缺少模型记录时可能需要先恢复旧规则。
 - 每次准入尝试最多读取 512 KiB 和 256 个不同消息 ID，游标冲突时可能重试。更新后请重装 Hook 以启用异步 Stop 采样。大日志请提前补账。严格模式遇积压仍会拒绝。显式设置 meteringErrorPolicy 为 warn 允许在积压或已知数据缺口下继续，有漏计风险。
 - 管理台后台扫描启用摘要缓存。取消操作会在下个检查点生效。账本会保留保存前后的配置。注意保护状态目录、快照和含完整设置的备份。
 - **gc 90 --backups --dry-run** 预览常规清理及超过 90 天的所有设置备份，包括最早的回滚点。改用 **--apply** 会实际删除。Windows 上请检查目录访问权限。

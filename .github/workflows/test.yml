@@ -4,6 +4,8 @@ permissions:
   contents: read
 jobs:
   test:
+    env:
+      NODE_OPTIONS: ${{ matrix.node == 22 && '--disable-warning=ExperimentalWarning' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -33,8 +35,8 @@ jobs:
           tar -xzf tokenbrake-*.tgz
           node package/cli.cjs scan --demo
           node package/cli.cjs replay package/sample.jsonl --all
-      - if: matrix.os == 'ubuntu-latest' && matrix.node == 24
-        run: npm run perf && npm run hot
+      - if: matrix.node == 24
+        run: npm run perf && npm run hot && npm run hot:e2e
 
   client:
     strategy:
@@ -85,4 +87,16 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Expand-Archive -LiteralPath portable-build.zip -DestinationPath portable-verify
           python tests/portable.py portable-verify/portable-build/app
-          exit $LASTEXITCODE
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install pinned test client
+        run: npm install --ignore-scripts --prefix .test-client --no-audit --no-fund @anthropic-ai/claude-code@2.1.325
+        shell: bash
+      - name: Exercise extracted portable hook with real client
+        shell: bash
+        run: |
+          binary=$(find .test-client -type f -name claude.exe -size +10M | head -1)
+          test -n "$binary"
+          python tests/client.py "$binary" portable-verify/portable-build/app/cli.cjs portable-verify/portable-build/app/node.exe

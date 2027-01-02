@@ -3,6 +3,7 @@ const fs = require('node:fs'),
 const { sessionKey: key } = require('./policy.cjs')
 const { home, mkdir } = require('./state.cjs')
 const { lines } = require('./lines.cjs')
+const { fields, normalizeMessage } = require('./transcript.cjs')
 function canonical(v) {
   if (v === null || typeof v !== 'object') return JSON.stringify(v)
   if (Array.isArray(v)) return '[' + v.map(canonical).join(',') + ']'
@@ -73,16 +74,8 @@ function normalize(r) {
   const m = r?.message
   if (r?.type !== 'assistant') return
   if (typeof r.sessionId !== 'string' || !r.sessionId) return null
-  const id = key(r.sessionId),
-    ts = Date.parse(r.timestamp),
-    u = m?.usage
-  const fields = [
-    'input_tokens',
-    'output_tokens',
-    'cache_read_input_tokens',
-    'cache_creation_input_tokens',
-  ]
-  const values = fields.map((k) => (Number.isSafeInteger(u?.[k]) && u[k] > 0 ? u[k] : 0))
+  const id = key(r.sessionId)
+  const { ts, values, id: msg } = normalizeMessage(r)
   const tools = []
   for (const t of Array.isArray(m?.content) ? m.content : []) {
     if (t?.type !== 'tool_use' || typeof t.id !== 'string' || !t.id) continue
@@ -105,7 +98,6 @@ function normalize(r) {
       t.input == null ? null : fingerprint(canonical([t.name, t.input])),
     ])
   }
-  const msg = typeof m?.id === 'string' && m.id ? key(m.id) : null
   if (!msg && !tools.length) return null
   return [
     id,
@@ -240,12 +232,7 @@ async function* records(file, { cache, names }, stats) {
           typeof r.message?.id !== 'string' ||
           !r.message.id ||
           !Number.isFinite(Date.parse(r.timestamp)) ||
-          ![
-            'input_tokens',
-            'output_tokens',
-            'cache_read_input_tokens',
-            'cache_creation_input_tokens',
-          ].some((k) => Number.isSafeInteger(usage?.[k]) && usage[k] >= 0)
+          !fields.some((k) => Number.isSafeInteger(usage?.[k]) && usage[k] >= 0)
         ) {
           stats.shapeGaps = (stats.shapeGaps || 0) + 1
         }

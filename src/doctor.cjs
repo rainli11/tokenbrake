@@ -58,7 +58,10 @@ function doctor(project, repair = false, live = false, metering = false) {
       throw Error('Missing handler or Node executable. Reinstall and check /hooks.')
     fs.accessSync(runtime, fs.constants.X_OK)
     const current = process.execPath.replaceAll('\\', '/')
-    const normalize = (cmd) => cmd.replace(/^"[^"]+"/, () => '"' + current + '"')
+    const normalize = (cmd) =>
+      cmd
+        .replace(/^("[^"]+") "/, '$1 --disable-warning=ExperimentalWarning "')
+        .replace(/^"[^"]+"/, () => '"' + current + '"')
     check(
       'runtime',
       runtime === current ? 'ok' : 'warning',
@@ -157,6 +160,16 @@ function doctor(project, repair = false, live = false, metering = false) {
       const basis = limits && budget.basis(limits)
       const stored = db.prepare("SELECT v FROM meta WHERE k='basis'").get()?.v
       const changed = stored && basis && !budget.compatible(stored, limits)
+      if (
+        limits &&
+        db.prepare("SELECT v FROM meta WHERE k='projectChange'").get()?.v ===
+          String(budget.clock(limits)(now))
+      )
+        check(
+          'projectChange',
+          'warning',
+          'Existing calls retain their original project. A new ID starts with its own count. Global totals are preserved.',
+        )
       if (changed)
         check('migrationPreview', 'warning', {
           currentDay: budget.clock(limits)(now),
@@ -176,32 +189,9 @@ function doctor(project, repair = false, live = false, metering = false) {
           if (limits && JSON.stringify(budget.load(false)) !== JSON.stringify(limits))
             throw Error('Limits changed during repair. Preview again.')
           if (changed) {
-            const day = budget.clock(limits),
-              today = day(now)
-            const rows = db
-              .prepare("SELECT time,project FROM events WHERE decision='ALLOW' AND time>=?")
-              .all(now - 2 * store.DAY)
-            db.prepare('DELETE FROM totals WHERE day=?').run(today)
-            const add = db.prepare(
-              'INSERT INTO totals VALUES(?,?,1) ON CONFLICT(day,project) DO UPDATE SET n=n+1',
-            )
-            for (const row of rows)
-              if (day(row.time) === today) {
-                add.run(today, '*')
-                add.run(today, row.project)
-              }
-            if (limits.dailyEstimatedUSD) require('./limits-editor.cjs').reprice(db, limits, today)
-            db.prepare("UPDATE meta SET v=? WHERE k='basis'").run(basis)
-            check(
-              'metering',
-              'warning',
-              'Cursors retained. Run bootstrap <file> --rescan for affected sources.',
-            )
-            check(
-              'history',
-              'warning',
-              'Counters rebuilt for current day. Historical project IDs and previous cost observations retain old attribution.',
-            )
+            const today = budget.clock(limits)(now)
+            budget.ensureBasis(db, limits, now, true)
+            check('history', 'warning', 'Historical project IDs retain their original attribution.')
             check('basis', 'ok', today)
           }
         })

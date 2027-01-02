@@ -43,10 +43,10 @@ function migrate(apply) {
         if (!/^[a-f0-9]{64}$/.test(token)) throw Error('Invalid slot value')
         if (unique.has(token.slice(0, 16))) throw Error('Duplicate slot ID in ' + session)
         unique.add(token.slice(0, 16))
-        if (db) db.prepare('INSERT INTO slots VALUES(?,?)').run(session, token.slice(0, 16))
+        if (db) db.prepare('INSERT INTO slots(session,request) VALUES(?,?)').run(session, token.slice(0, 16))
       }
       if (db)
-        db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(
+        db.prepare('INSERT INTO sessions(id,used,extra,updated) VALUES(?,?,?,?)').run(
           session,
           slots.length,
           row.extra,
@@ -84,7 +84,7 @@ function migrate(apply) {
             prev = observed.get(k) || 0
           if (r.observed > prev) {
             db.prepare(
-              'INSERT INTO volume VALUES(?,?,0) ON CONFLICT(day) DO UPDATE SET tokens=tokens+excluded.tokens',
+              'INSERT INTO volume(day,tokens,usd) VALUES(?,?,0) ON CONFLICT(day) DO UPDATE SET tokens=tokens+excluded.tokens',
             ).run(d, r.observed - prev)
             observed.set(k, r.observed)
           }
@@ -141,7 +141,7 @@ function gc(days, apply, sessionsOnly = false, opt = {}) {
           "DELETE FROM meta WHERE k IN (SELECT 'backlog:'||source FROM cursors WHERE updated<?)",
         ).run(cut)
       cleanup('cursors', 'updated<?', cut)
-      for (const table of ['totals', 'volume', 'usage', 'usage_models', 'issues'])
+      for (const table of ['totals', 'volume', 'usage', 'usage_models', 'observation_time', 'issues'])
         cleanup(table, 'day<?', Math.floor(cut / store.DAY) - 1)
     }
     return summary

@@ -170,7 +170,7 @@ header strong{font-size:17px}
 <p>当天已记录用量按新单价重新估算。更早的账本金额保留原值。保存不会重置已用次数，也不会安装 Hook。</p>
 <div class="flex"><button id="cancelLimits">取消</button><button class="primary push" id="applyLimits">确认保存</button></div>
 </dialog>
-<footer>限额只影响后续委派，无法停止运行中的任务。Token 含缓存读写，严格模式下缺价可能阻止委派。代理可通过 Shell 绕过本地限制，请在服务商侧设置财务限额。</footer>
+<footer>限额只影响后续委派，无法停止运行中的任务。Token 含缓存读写，缺价策略决定是否暂停委派。代理可通过 Shell 绕过本地限制，请在服务商侧设置财务限额。</footer>
 </main>
 <dialog id="confirm"><h2 id="title"></h2><p id="file"></p><p>备份包含完整设置，可能含凭据。 / Backups may contain credentials.</p><div id="diff"></div><p id="detail"></p><div class="flex"><button id="cancel">取消</button><button class="primary push" id="apply">确认修改</button></div></dialog>
 <script>
@@ -236,7 +236,7 @@ const translations={
   "当天已记录用量按新单价重新估算。更早的账本金额保留原值。保存不会重置已用次数，也不会安装 Hook。": "Today’s usage will be repriced. Earlier days keep their recorded cost. Saving preserves counts and does not install hooks.",
   "取消": "Cancel",
   "确认保存": "Save changes",
-  "限额只影响后续委派，无法停止运行中的任务。Token 含缓存读写，严格模式下缺价可能阻止委派。代理可通过 Shell 绕过本地限制，请在服务商侧设置财务限额。": "Limits apply to future delegations only. Token totals include cache reads and writes. Missing rates may block calls in strict mode. Agents with shell access can bypass local limits. Set spending limits with your provider.",
+  "限额只影响后续委派，无法停止运行中的任务。Token 含缓存读写，缺价策略决定是否暂停委派。代理可通过 Shell 绕过本地限制，请在服务商侧设置财务限额。": "Limits apply to future delegations only. Token totals include cache reads and writes. Missing rates follow your pricing policy. Agents with shell access can bypass local limits. Set spending limits with your provider.",
   "演示价格，非实际账单。": "Sample rates do not reflect actual charges.",
   "确认修改": "Confirm changes"
 }
@@ -590,7 +590,11 @@ function renderLimits(info){
   }
   input.parentNode.append(hint)
  }
- text('coverage',state.demo?'':info.usage?.gaps?tr('账本有计量缺口，请运行 doctor --metering。','Metering gaps detected. Run doctor --metering.'):'')
+ const notices=[]
+ if(info.usage?.projectChanged)notices.push(tr('项目映射已更改，旧调用仍计入原项目。','Earlier calls remain with their original project IDs.'))
+ if(info.usage?.gaps)notices.push(tr('账本有计量缺口，请运行 doctor --metering。','Metering gaps detected. Run doctor --metering.'))
+ if(info.values?.dailyEstimatedUSD)notices.push(info.usage?.pricePolicy==='strict'?tr('严格模式下缺价会暂停委派。','Missing rates block delegation.'):tr('缺价时只计算已知费用。','Only known rates count toward cost.'))
+ text('coverage',state.demo?'':notices.join(' '))
  $('emptyRates').hidden=false
  for(const [name,rates] of info.values.prices)addRate(name,rates)
  $('undoLimits').disabled=!info.canUndo
@@ -721,8 +725,6 @@ async function refreshLedger(){
    text('healthData',e.message)
    text('checked','')
    $('monitor').dataset.level=1
-   $('interval').value='0'
-   clearInterval(pollTimer)
  }finally{checking=false}
 }
 function schedule(){
@@ -735,6 +737,13 @@ function schedule(){
 }
 $('interval').onchange=schedule
 document.addEventListener('visibilitychange',schedule)
+let lastActivity=Date.now()
+function touch(){
+ if(snapshot||document.hidden||Date.now()-lastActivity<60000)return
+ lastActivity=Date.now()
+ api('activity').catch(()=>{})
+}
+for(const event of ['pointerdown','keydown','scroll']) document.addEventListener(event,touch,{passive:true})
 $('interval').hidden=!!snapshot
 $('refreshLedger').hidden=!!snapshot
 $('refreshLedger').onclick=refreshLedger

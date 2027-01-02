@@ -117,7 +117,7 @@ class Launcher : Form {
 
     Launcher() {
         Font=new Font("Microsoft YaHei UI",10);
-        Text="TokenBrake  0.11  ·  Local console";
+        Text="TokenBrake  0.12  ·  Local console";
         AutoScaleMode=AutoScaleMode.Dpi;
         ClientSize=new Size(560,385);
         FormBorderStyle=FormBorderStyle.FixedDialog;

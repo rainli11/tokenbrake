@@ -1,14 +1,24 @@
 # TokenBrake for Claude Code
 
-**[Download Windows x64 portable ZIP (free)](https://github.com/rainli11/tokenbrake/releases/download/v0.11.0-alpha.1/TokenBrake-0.11.0-alpha.1-Windows-x64.zip)**
+**[Download published 0.11 Windows x64 ZIP (free)](https://github.com/rainli11/tokenbrake/releases/download/v0.11.0-alpha.1/TokenBrake-0.11.0-alpha.1-Windows-x64.zip)**
 
 Extract the ZIP and open **TokenBrake.exe**. Click **Stop**, then **Demo** to try sample data without Claude Code. Live limits require Claude Code and a project hook. Desktop chat alone cannot verify them.
 
-**0.11.0-alpha.1 · Windows preview.** Use this for local visibility and a reminder to stop delegating. An agent with shell access can disable the hook or change its data. Client errors and timeouts may skip checks. Use provider controls for billing. A live denial has yet to be verified on this Windows build.
+**0.12.0-alpha.1 · Source preview.** Use this for local visibility and a reminder to pause delegation. An agent with shell access can disable the hook or change its data. Client errors and timeouts may skip checks. Use provider controls for billing. A live denial has yet to be verified on this Windows build.
 
-**See which sessions use the most tokens, find repeated tool calls, and cap future subagent delegations.** TokenBrake reads local Claude Code transcripts and builds an offline HTML report.
+**See which sessions use the most tokens, find repeated tool calls, and apply a local guardrail to future subagent delegations.** TokenBrake reads local Claude Code transcripts and builds an offline HTML report.
 
 [Version history](CHANGELOG.md) · [中文快速上手](README.zh-CN.md) · [Give feedback](https://github.com/rainli11/tokenbrake/issues/new?template=feedback.md) · [MIT license](LICENSE)
+
+## Upgrade to 0.12
+
+Stop older hooks, back up the entire state directory, and reinstall after upgrading. The first writable open migrates ledger versions 1 and 2 to 3. Restore your backup before downgrading. Keep a single version per state directory.
+
+New ledgers warn on unknown model prices. Known USD costs and other thresholds still apply. Set **missingPricePolicy** to **strict** or **warn** in limits.json. Otherwise an explicit meteringErrorPolicy takes priority and upgraded ledgers retain strict pricing. Structural gaps default to strict for the affected source and day. Missing model IDs can still block USD metering. The editor refuses to silently discard a rate already used today. Run **doctor --metering** and **bootstrap FILE --rescan** after correcting the source. Admitted retries keep their original slots.
+
+Clock changes rebuild current-day calls from the last 48 hours and move recent timestamped usage in a transaction. Automatic processing is bounded to 5,000 rows per rebuild. For larger sets, pause hooks and use **doctor --repair**. For untimed historical observations restore the prior clock and rescan affected logs first. Historical project hashes are preserved. A new alias starts with its own count while the global cap stays in effect.
+
+Scans support up to 50,000 sessions and 100,000 distinct identities per partition. Narrow the date range or select one project if a limit is reached. The Windows portable test uses the extracted runtime with a real Claude Code binary and a synthetic loopback model. A source-tree test cannot establish package behavior. Neither test verifies provider billing or production model behavior.
 
 ## First run
 
@@ -22,7 +32,7 @@ This view cannot install hooks or change budgets. It skips the persistent audit 
 
 ## Windows x64 portable preview (0.11.0)
 
-Extract the entire ZIP to a trusted permanent folder and run TokenBrake.exe. Usage opens automatically. Stop the service to change modes. The unsigned launcher requires .NET Framework 4.8 and includes Node 24.15.0 in app. Verify provenance before running. Uninstall project hooks before moving the folder. Closing the launcher stops the console and leaves installed hooks active.
+Extract the entire ZIP to a trusted permanent folder and run TokenBrake.exe. Usage opens automatically. Stop the service to change modes. The unsigned local guardrail cannot resist an agent with shell access. The launcher requires .NET Framework 4.8 and includes Node 24.15.0 in app. Verify provenance before running. Uninstall project hooks before moving the folder. Closing the launcher stops the console and leaves installed hooks active.
 
 When the default Claude Code projects directory is absent, the console checks Windows Claude Desktop logs. Use --desktop to select them explicitly. The audit can span projects. A local check of seven Desktop logs matched independent raw token totals. They contained no delegations, so client enforcement and billing remain unverified.
 
@@ -31,9 +41,9 @@ Build on Windows with the extracted official Node archive and a fresh destinatio
     python windows/build.py C:/node-v24.15.0-win-x64 C:/build/TokenBrake
     python tests/portable.py C:/build/TokenBrake/app
 
-## Local management console (0.11 source build)
+## Local management console (0.12 source build)
 
-Use Node 24 from the extracted 0.11 source folder. To try the Chinese interface with synthetic data and disposable settings, run **node cli.cjs ui --demo**.
+Use Node 24 from the extracted 0.12 source folder. To try the Chinese interface with synthetic data and disposable settings, run **node cli.cjs ui --demo**.
 
 For a real project, run **node cli.cjs ui --project "/path/to/project"**. The console binds to IPv4 loopback, uses a random port and prints a private access link. Open the full link in your browser. Do not share it. If you reload, reopen the terminal link. Stop with Ctrl+C or let it expire after 30 idle minutes.
 
@@ -45,7 +55,7 @@ Switch between Chinese and English using the header. Some diagnostics keep their
 
 Import JSON merges rates into your draft by exact model ID. Other models stay in place. Files are limited to 64 KiB and 200 models. Use [prices.example.json](prices.example.json) for the format. The illustrative array lists input, output, cache read and cache creation USD per million tokens. Preview and confirm to save. Export includes draft prices only.
 
-### Daily budgets in the 0.11.0 preview
+### Daily budgets in the 0.12.0 preview
 
 Run **npm run demo** or use Demo-Windows.cmd for the sandbox. The budget tab shows ledger usage and flags thresholds at 80%. Demo counts are synthetic. Preview changes before confirming. The editor preserves other fields and stores one prior configuration in limits.previous.json. It never installs hooks automatically. Pause delegations before changing rates. A filesystem replacement and SQLite commit cannot be made crash-atomic together. If interrupted, check the configuration and ledger basis using doctor before resuming.
 
@@ -140,7 +150,7 @@ Restart Claude Code again. Uninstall preserves history. To inspect a session or 
 
 ### What was tested
 
-The Windows and Linux CI runners exercised Claude Code 2.1.325 against a synthetic model on loopback. TokenBrake was installed in a temporary project with a session cap of one. Two real Agent requests produced one ALLOW and one DENY. The next model request contained the refusal. The client test also reruns the task after uninstall to check for residual hooks. Run it with Python 3.12 and an absolute path to your Claude Code executable:
+The Source-tree tests on Windows and Linux CI runners exercised Claude Code 2.1.325 against a synthetic model on loopback. TokenBrake was installed in a temporary project with a session cap of one. Two real Agent requests produced one ALLOW and one DENY. The next model request contained the refusal. The client test also reruns the task after uninstall to check for residual hooks. Run it with Python 3.12 and an absolute path to your Claude Code executable:
 
 ~~~sh
 python tests/client.py "/path/to/claude"
@@ -172,9 +182,9 @@ Run **node cli.cjs limits** to locate limits.json. Copy only the rules you inten
 }
 ~~~
 
-Project IDs use the nearest explicit absolute path mapping, otherwise the nearest Git root, settings root or current working directory. Daily limits span hooked sessions sharing a state directory. The burst window is global. Use an IANA timezone. Avoid reset hours skipped or repeated by daylight saving. Changing the accounting basis while active requires doctor --repair. A provider-side budget is the appropriate financial backstop.
+Project IDs use the nearest explicit absolute path mapping, otherwise the nearest Git root, settings root or current working directory. Daily limits span hooked sessions sharing a state directory. The burst window is global. Use an IANA timezone. Avoid reset hours skipped or repeated by daylight saving. Check doctor --json before changing project IDs or reset time. A provider-side budget is the appropriate financial backstop.
 
-Admission reads one incremental batch of up to 512 KiB and 256 distinct message IDs per attempt. Cursor conflicts can trigger retries. Longer lines wait for sampling or bootstrap. Reinstall to enable the asynchronous Stop sampler, which catches up in 4 MiB batches with up to 2048 message IDs, growing the buffer to 64 MiB for a single line. Larger lines are quarantined. Completed batches commit independently and survive interruption. Concurrent cursor advances trigger bounded retries. An unfinished JSON tail waits for the next append. Usage snapshots share per-field maxima by message ID and budget day across observed files. Reused IDs may undercount. Chart buckets use the configured timezone and reset. Session timestamps remain UTC. Audit deduplication is per session.
+Admission reads one incremental batch of up to 512 KiB and 256 distinct message IDs per attempt. Cursor conflicts can trigger retries. Longer lines wait for sampling or bootstrap. Reinstall to enable the asynchronous Stop sampler, which catches up in 4 MiB batches with up to 2048 message IDs, growing the buffer to 8 MiB for a single line. Larger lines are quarantined. Completed batches commit independently and survive interruption. Concurrent cursor advances trigger bounded retries. An unfinished JSON tail waits for the next append. Usage snapshots share per-field maxima by message ID and budget day across observed files. Reused IDs may undercount. Chart buckets use the configured timezone and reset. Session timestamps remain UTC. Dated audit messages use the same day and message ID. The first matching session receives the usage. Tool IDs remain scoped to a session. Undated rows are audit-only.
 
 PostToolUse, Stop and SubagentStop attempt trailing reads, including agent_transcript_path when supplied. Missing events, buffered writes after the final event, unknown client behavior, edits before the cursor tail and unvisited transcripts can leave gaps. Run these commands with hooks stopped for large or repaired files.
 
@@ -184,7 +194,6 @@ node cli.cjs bootstrap /absolute/path/to/transcript.jsonl
 node cli.cjs bootstrap /absolute/path/to/transcript.jsonl --rescan
 ~~~
 
-Bootstrap resumes from the last committed batch and returns the source hash and offset. Compare these with doctor. With a backlog the next new request can be denied until catch-up. Default meteringErrorPolicy is **strict**. Completed malformed lines, missing timestamps or IDs, and missing prices under a USD threshold advance the cursor but block new requests for the affected source and day. Doctor lists the first byte offset by issue type. Correct the file or price table, run doctor --repair for policy changes, then use --rescan to clear and reevaluate that source. Rescans retain previously observed maxima and cannot reverse deleted usage or reassign old day buckets. Setting "meteringErrorPolicy": "warn" accepts incomplete totals while recording gaps. Missing files still block. Admitted retries skip transcript checks.
 
 Invalid limits disable optional cleanup and pricing for read-only diagnostics with a warning. Enforcement still refuses invalid configuration. Reports go to BRAKE_HOME/reports (default ~/.tokenbrake/reports). Shared JSON returns only the report basename. Use scan 14 for a 14-day scan or ./14 for a directory named 14.
 
@@ -214,7 +223,6 @@ For a known transcript with pending data, run **node cli.cjs bootstrap "/path/to
 ## Configuration and maintenance in this build
 
 - Preview a candidate with **node cli.cjs limits --from candidate.json**. Add **--apply** to replace the four daily thresholds and the price list as a group. Omitted values in that group are cleared. Other settings remain in place. The console and this import use the same editor. Direct JSON edits become tracked once a hook reads a valid file. To turn off rules intentionally, save an empty object. Removing the file can stop delegation.
-- Price-only edits with the USD rule disabled leave call counters intact. For active USD pricing prefer the editor. For manual changes to billing days, project aliases or active USD pricing, run **doctor --json** and inspect migrationPreview. Pause hooks, back up the state directory, then use **doctor --repair** and rescan affected transcripts. Historical aliases cannot be inferred. Incomplete model history can prevent repricing. Restore the prior rules if needed.
 - A pending journal and the SQLite policy_commit record support recovery. A successful commit retains the prior and current policy in the private ledger. A conflicting outside edit blocks recovery. A missing state directory cannot be detected locally. Protect the entire folder and snapshots.
 - Strict metering can pause delegation while the client catches up. Run bootstrap on large transcripts before relying on these checks. Explicit **meteringErrorPolicy** value **warn** allows known gaps and backlog with incomplete counts. Other errors may still block. The Stop sampler depends on client support and completion. The console uses a background worker, a normalized cache and cooperative cancellation.
 - **gc 90 --backups --dry-run** previews normal GC plus settings backups older than 90 days, including the earliest one. Review before using **--apply**. That can remove your original rollback point. Backups may include credentials. On Windows check inherited folder ACLs.

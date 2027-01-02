@@ -1,3 +1,4 @@
+const issueStatus = require('./metering-issues.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const { randomUUID } = require('node:crypto')
@@ -5,7 +6,7 @@ const budget = require('./budget.cjs')
 const journal = require('./limits-journal.cjs')
 const store = require('./db.cjs')
 const { home, mkdir } = require('./state.cjs')
-const { hash, sessionKey } = require('./policy.cjs')
+const { hash } = require('./policy.cjs')
 const { projectKey } = require('./history.cjs')
 const fields = ['globalDailyCalls', 'projectDailyCalls', 'dailyObservedTokens', 'dailyEstimatedUSD']
 const backup = path.join(home, 'limits.previous.json')
@@ -36,34 +37,7 @@ function merge(old, input) {
   else delete next.prices
   return budget.validate(next)
 }
-function reprice(db, limits, day) {
-  const rates = new Map(
-    Object.entries(limits.prices || {}).map(([model, v]) => [sessionKey(model), v]),
-  )
-  const update = db.prepare('UPDATE usage SET usd=? WHERE day=? AND msg=?')
-  let total = 0,
-    tokens = 0,
-    missing = 0
-  const records = db.prepare(
-    'SELECT u.*,m.model FROM usage u LEFT JOIN usage_models m USING(day,msg) WHERE u.day=?',
-  )
-  for (const row of records.iterate(day)) {
-    const values = [row.a, row.b, row.c, row.d]
-    const cost = budget.price(values, rates.get(row.model))
-    if (cost === null) missing++
-    if (cost !== null && !Number.isFinite(cost)) throw Error('费用超出范围，请检查价格。')
-    tokens += values.reduce((a, b) => a + b, 0)
-    total += cost ?? 0
-    if (row.usd !== cost) update.run(cost ?? 0, day, row.msg)
-  }
-  const complete = !missing && tokens === budget.volume(db, day).tokens
-  if (!complete && limits.dailyEstimatedUSD)
-    throw Error(
-      '今天存在缺少模型或价格的用量。请补齐价格或用 bootstrap <日志> --rescan 补账，再开启美元限额。',
-    )
-  if (complete) db.prepare("DELETE FROM issues WHERE day=? AND kind='model missing price'").run(day)
-  db.prepare('UPDATE volume SET usd=? WHERE day=?').run(total, day)
-}
+const { reprice } = budget
 function meteringReadiness(roots, limits) {
   const discovery = require('./discovery.cjs')
   const stats = { failed: 0, links: 0 }
@@ -72,12 +46,7 @@ function meteringReadiness(roots, limits) {
   const inspect = (db) => {
     const cursor = db?.prepare('SELECT offset,stamp FROM cursors WHERE source=?')
     const day = budget.clock(limits)(Date.now())
-    result.gaps =
-      db
-        ?.prepare(
-          "SELECT count(*) AS n FROM issues WHERE day=? AND (kind!='model missing price' OR ?=1)",
-        )
-        .get(day, Number(Boolean(limits.dailyEstimatedUSD))).n || 0
+    result.gaps = db ? issueStatus.count(db, day, limits) : 0
     for (const root of roots) {
       if (!fs.existsSync(root)) continue
       for (const file of discovery.files(root, stats, false, visited)) {
@@ -127,7 +96,10 @@ function editor(project, meteringRoots) {
               dailyObservedTokens:
                 limits.dailyObservedTokens || limits.dailyEstimatedUSD ? volume.tokens : null,
               dailyEstimatedUSD: limits.dailyEstimatedUSD ? volume.usd : null,
-              gaps: db.prepare('SELECT count(*) n FROM issues WHERE day=?').get(day).n,
+              gaps: issueStatus.count(db, day, limits),
+              pricePolicy: issueStatus.pricePolicy(db, limits),
+              projectChanged:
+                db.prepare("SELECT v FROM meta WHERE k='projectChange'").get()?.v === String(day),
             }
           },
           { readOnly: true },
@@ -188,7 +160,7 @@ function editor(project, meteringRoots) {
         (!before.limits.dailyEstimatedUSD && next.dailyEstimatedUSD)
       ) {
         reprice(db, next, budget.clock(next)(Date.now()))
-        db.prepare("UPDATE meta SET v=? WHERE k='basis'").run(budget.basis(next))
+        budget.saveBasis(db, next)
       }
       read(backup)
       check()

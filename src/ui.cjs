@@ -143,6 +143,7 @@ async function start({ demo, overview = false, project, logs, desktop = false })
       }
       const data = JSON.parse(Buffer.concat(chunks).toString('utf8'))
       renew()
+      if (req.url === '/activity') return send(200, {})
       if (overview && !['/state', '/audit', '/audit/status', '/audit/cancel'].includes(req.url))
         return send(403, { error: 'Overview is read-only' })
       switch (req.url) {

@@ -1,20 +1,17 @@
+const issueStatus = require('./metering-issues.cjs')
 const fs = require('node:fs'),
   path = require('node:path')
 const { home } = require('./state.cjs')
 const { sessionKey: key } = require('./policy.cjs')
 const file = path.join(home, 'limits.json')
-const DAY = 86400000,
-  fields = [
-    'input_tokens',
-    'output_tokens',
-    'cache_read_input_tokens',
-    'cache_creation_input_tokens',
-  ]
+const DAY = 86400000
+const { fields, normalizeMessage } = require('./transcript.cjs')
+const { MAX_LINE } = require('./lines.cjs')
 const positive = (v) => Number.isSafeInteger(v) && v > 0
 function validate(obj) {
   if (!obj || Array.isArray(obj) || typeof obj !== 'object') throw Error('Expected limits object')
   for (const [name, value] of Object.entries(obj)) {
-    if (name === 'meteringErrorPolicy') {
+    if (name === 'meteringErrorPolicy' || name === 'missingPricePolicy') {
       if (!['strict', 'warn'].includes(value)) throw Error('Use strict or warn')
     } else if (name === 'autoGC') {
       if (typeof value !== 'boolean') throw Error('autoGC must be boolean')
@@ -129,12 +126,15 @@ function observe(db, file, now, limits, reset = false, admission = false) {
     }
     const tail = (end) => key(read(Math.max(0, end - 128), Math.min(end, 128)))
     let start = prev?.offset || 0
-    const discard = prev?.stamp === 'discard:' + stamp
+    let discard = !reset && prev?.stamp === 'discard:' + stamp
     if (
       reset ||
       (prev && ((prev.stamp !== stamp && !discard) || st.size < start || tail(start) !== prev.tail))
-    )
+    ) {
       start = 0
+      discard = false
+      reset = true
+    }
     const day = clock(limits),
       today = day(now),
       messages = new Map(),
@@ -155,23 +155,23 @@ function observe(db, file, now, limits, reset = false, admission = false) {
         issue('invalid JSON', pos)
         return true
       }
-      const m = r?.message
-      if (r?.type !== 'assistant' || !m?.usage) return true
-      const ts = Date.parse(r.timestamp)
-      if (!Number.isFinite(ts) || typeof m.id !== 'string' || !m.id) {
+      const m = normalizeMessage(r)
+      if (!m?.usage) return true
+      const { id, ts, model, values } = m
+      if (!id || !Number.isFinite(ts)) {
         issue('missing timestamp or message ID', pos)
         return true
       }
       const date = day(ts),
-        id = key(m.id),
         k = date + ':' + id
-      const acc = messages.get(k) || { date, id, values: [0, 0, 0, 0], model: m.model }
-      fields.forEach((k, i) => {
-        const n = m.usage[k]
-        if (positive(n)) acc.values[i] = Math.max(acc.values[i], n)
+      const acc = messages.get(k) || { date, id, ts, values: [0, 0, 0, 0], model }
+      values.forEach((n, i) => {
+        acc.values[i] = Math.max(acc.values[i], n)
       })
-      if (limits.prices && !Array.isArray(limits.prices?.[m.model]))
-        issue('model missing price', pos, date)
+      if (limits.dailyEstimatedUSD && (typeof model !== 'string' || !model))
+        issue('missing price model ID', pos, date)
+      else if (limits.prices && !Array.isArray(limits.prices?.[model]))
+        issue(issueStatus.missingPrice, pos, date)
       messages.set(k, acc)
       return true
     }
@@ -186,27 +186,27 @@ function observe(db, file, now, limits, reset = false, admission = false) {
         offset: start,
         bytes: 0,
         more: true,
-        deferred: true,
+        state: 'deferred',
         issues: new Map(),
         partial: false,
       }
     }
-    while (
-      !discard &&
-      start + buf.length < st.size &&
-      !buf.includes(10) &&
-      buf.length < 64 * 1024 * 1024
-    )
-      buf = read(start, Math.min(st.size - start, buf.length * 2))
+    while (!discard && start + buf.length < st.size && !buf.includes(10) && buf.length <= MAX_LINE)
+      buf = read(start, Math.min(st.size - start, buf.length * 2, MAX_LINE + 1))
     let i = 0,
       partial = false
     if (discard && start) i = buf.indexOf(10) + 1
-    if (!i && ((discard && start) || start + buf.length < st.size) && !buf.includes(10)) {
+    if (
+      !i &&
+      (buf.length > MAX_LINE || (discard && start) || start + buf.length < st.size) &&
+      !buf.includes(10)
+    ) {
       issue('oversized line', start)
       const offset = start + buf.length
       return {
         source,
         prev,
+        state: 'discarding',
         stamp: 'discard:' + stamp,
         offset,
         tail: tail(offset),
@@ -243,6 +243,7 @@ function observe(db, file, now, limits, reset = false, admission = false) {
       today,
       reset,
       partial,
+      state: partial ? 'partial' : offset < st.size ? 'pending' : 'complete',
       more: !partial && offset < st.size,
     }
   } finally {
@@ -256,16 +257,19 @@ function apply(db, s, now, limits) {
   const latest = db.prepare('SELECT * FROM cursors WHERE source=?').get(s.source)
   if (JSON.stringify(latest) !== JSON.stringify(s.prev))
     throw Object.assign(Error('Cursor advanced'), { code: 'ADVANCED' })
-  const get = db.prepare('SELECT * FROM usage WHERE day=? AND msg=?')
-  const put = db.prepare('INSERT OR REPLACE INTO usage VALUES(?,?,?,?,?,?,?)')
-  const saveModel = db.prepare('INSERT OR REPLACE INTO usage_models VALUES(?,?,?)')
+  const get = require('./db.cjs').statement(db, 'SELECT * FROM usage WHERE day=? AND msg=?')
+  const put = db.prepare('INSERT OR REPLACE INTO usage(day,msg,a,b,c,d,usd) VALUES(?,?,?,?,?,?,?)')
+  const saveModel = db.prepare('INSERT OR REPLACE INTO usage_models(day,msg,model) VALUES(?,?,?)')
   const inc = db.prepare(
-    'INSERT INTO volume VALUES(?,?,?) ON CONFLICT(day) DO UPDATE SET tokens=tokens+excluded.tokens,usd=usd+excluded.usd',
+    'INSERT INTO volume(day,tokens,usd) VALUES(?,?,?) ON CONFLICT(day) DO UPDATE SET tokens=tokens+excluded.tokens,usd=usd+excluded.usd',
   )
-  for (const { date, id, values, model } of s.messages.values()) {
+  const timestamp = db.prepare('INSERT OR IGNORE INTO observation_time(day,msg,time) VALUES(?,?,?)')
+  for (const { date, id, ts, values, model } of s.messages.values()) {
+    timestamp.run(date, id, ts)
     const old = get.get(date, id)
     const nums = values.map((n, i) => Math.max(n, old?.['abcd'[i]] || 0))
     const usd = price(nums, limits.prices?.[model]) ?? old?.usd ?? 0
+    if (!Number.isFinite(usd)) throw Error('Invalid cost estimate')
     const delta = nums.reduce((sum, v, i) => sum + v - (old?.['abcd'[i]] || 0), 0)
     put.run(date, id, ...nums, usd)
     if (typeof model === 'string' && model) saveModel.run(date, id, key(model))
@@ -273,17 +277,13 @@ function apply(db, s, now, limits) {
   }
   if (s.reset) db.prepare('DELETE FROM issues WHERE source=?').run(s.source)
   const log = db.prepare(
-    'INSERT INTO issues VALUES(?,?,?,?,?) ON CONFLICT(source,day,kind) DO UPDATE SET n=n+excluded.n',
+    'INSERT INTO issues(source,day,kind,position,n) VALUES(?,?,?,?,?) ON CONFLICT(source,day,kind) DO UPDATE SET n=n+excluded.n',
   )
   for (const { date, kind, position, n } of s.issues.values())
     log.run(s.source, date, kind, position, n)
-  db.prepare('INSERT OR REPLACE INTO cursors VALUES(?,?,?,?,?)').run(
-    s.source,
-    s.offset,
-    s.stamp,
-    s.tail,
-    now,
-  )
+  db.prepare(
+    'INSERT OR REPLACE INTO cursors(source,offset,stamp,tail,updated) VALUES(?,?,?,?,?)',
+  ).run(s.source, s.offset, s.stamp, s.tail, now)
   return volume(db, s.today)
 }
 function legacyBasis(limits) {
@@ -309,16 +309,168 @@ function compatible(stored, limits) {
     (!limits.dailyEstimatedUSD && stored === legacyBasis({ ...limits, prices: undefined }))
   )
 }
-function ensureBasis(db, limits) {
-  const expected = basis(limits)
-  db.prepare("INSERT OR IGNORE INTO meta VALUES('basis',?)").run(expected)
-  const stored = db.prepare("SELECT v FROM meta WHERE k='basis'").get().v
-  if (stored !== expected && compatible(stored, limits))
-    db.prepare("UPDATE meta SET v=? WHERE k='basis'").run(expected)
-  else if (stored !== expected)
-    throw Object.assign(Error('policy changed: run doctor --repair'), { code: 'BASIS' })
+function reprice(db, limits, day, automatic = false) {
+  const rates = new Map(Object.entries(limits.prices || {}).map(([model, v]) => [key(model), v]))
+  const update = db.prepare('UPDATE usage SET usd=? WHERE day=? AND msg=?')
+  let unknown = 0
+  let total = 0,
+    tokens = 0,
+    missing = 0
+  const records = db.prepare(
+    'SELECT u.*,m.model FROM usage u LEFT JOIN usage_models m USING(day,msg) WHERE u.day=?',
+  )
+  for (const row of records.iterate(day)) {
+    const values = [row.a, row.b, row.c, row.d]
+    const cost = price(values, rates.get(row.model))
+    if (!row.model) unknown++
+    if (cost === null) missing++
+    if (cost !== null && !Number.isFinite(cost)) throw Error('费用超出范围，请检查价格。')
+    tokens += values.reduce((a, b) => a + b, 0)
+    total += cost ?? 0
+    if (row.usd !== cost) update.run(cost ?? 0, day, row.msg)
+  }
+  const complete = !missing && tokens === volume(db, day).tokens
+  if (
+    !complete &&
+    limits.dailyEstimatedUSD &&
+    (unknown || tokens !== volume(db, day).tokens || !automatic)
+  )
+    throw Error(
+      '今天存在缺少模型或价格的用量。请补齐价格或用 bootstrap <日志> --rescan 补账，再开启美元限额。',
+    )
+  if (!complete && limits.dailyEstimatedUSD)
+    db.prepare('INSERT OR REPLACE INTO issues(source,day,kind,position,n) VALUES(?,?,?,?,?)').run(
+      'pricing',
+      day,
+      issueStatus.missingPrice,
+      0,
+      missing,
+    )
+  if (complete) db.prepare("DELETE FROM issues WHERE day=? AND kind='model missing price'").run(day)
+  db.prepare('UPDATE volume SET usd=? WHERE day=?').run(total, day)
 }
-function sync(db, file, limits, now, { reset = false, full = false, admission = false } = {}) {
+function basisDetails(limits) {
+  return JSON.stringify({
+    clock: [limits.timezone || 'UTC', limits.dailyReset || '00:00'],
+    projects: key(JSON.stringify(Object.entries(limits.projectIds || {}).sort())),
+    prices: basis({ dailyEstimatedUSD: limits.dailyEstimatedUSD, prices: limits.prices }),
+  })
+}
+function saveBasis(db, limits) {
+  const set = db.prepare('INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)')
+  set.run('basis', basis(limits))
+  set.run('basisDetails', basisDetails(limits))
+}
+function rebuildCalls(db, day, now, today, maintenance) {
+  const rows = db
+    .prepare("SELECT time,project FROM events WHERE decision='ALLOW' AND time>=? LIMIT ?")
+    .all(now - 2 * DAY, maintenance ? -1 : 5001)
+  if (!maintenance && rows.length > 5000) throw Error('Call rebuild requires maintenance')
+  db.prepare('DELETE FROM totals WHERE day=?').run(today)
+  const inc = db.prepare(
+    'INSERT INTO totals(day,project,n) VALUES(?,?,1) ON CONFLICT(day,project) DO UPDATE SET n=n+1',
+  )
+  for (const row of rows)
+    if (day(row.time) === today) {
+      inc.run(today, '*')
+      inc.run(today, row.project)
+    }
+}
+function rebin(db, day, today, maintenance) {
+  // A reset can shift usage across calendar dates. Only move fully timed observations.
+  const from = today - 3,
+    to = today + 3
+  const rows = db
+    .prepare(
+      'SELECT u.*,t.time,m.model FROM usage u LEFT JOIN observation_time t USING(day,msg) LEFT JOIN usage_models m USING(day,msg) WHERE u.day BETWEEN ? AND ? LIMIT ?',
+    )
+    .all(from, to, maintenance ? -1 : 5001)
+  const total =
+    db.prepare('SELECT sum(tokens) n FROM volume WHERE day BETWEEN ? AND ?').get(from, to).n || 0
+  if (
+    (!maintenance && rows.length > 5000) ||
+    rows.some((r) => r.time == null) ||
+    rows.reduce((n, r) => n + r.a + r.b + r.c + r.d, 0) !== total
+  )
+    throw Error(
+      'Clock change needs timestamps. Restore the previous clock, bootstrap affected logs with --rescan, then retry with doctor --repair.',
+    )
+  const moved = rows.filter((r) => day(r.time) !== r.day)
+  if (!moved.length) return
+  const tables = ['usage', 'usage_models', 'observation_time']
+  const remove = tables.map((table) =>
+    db.prepare('DELETE FROM ' + table + ' WHERE day=? AND msg=?'),
+  )
+  const adjust = db.prepare(
+    'INSERT INTO volume(day,tokens,usd) VALUES(?,?,?) ON CONFLICT(day) DO UPDATE SET tokens=tokens+excluded.tokens,usd=usd+excluded.usd',
+  )
+  const put = db.prepare('INSERT INTO usage(day,msg,a,b,c,d,usd) VALUES(?,?,?,?,?,?,?)')
+  const model = db.prepare('INSERT INTO usage_models(day,msg,model) VALUES(?,?,?)')
+  const time = db.prepare('INSERT INTO observation_time(day,msg,time) VALUES(?,?,?)')
+  for (const r of moved) {
+    for (const stmt of remove) stmt.run(r.day, r.msg)
+    adjust.run(r.day, -(r.a + r.b + r.c + r.d), -r.usd)
+  }
+  for (const r of moved) {
+    const date = day(r.time)
+    put.run(date, r.msg, r.a, r.b, r.c, r.d, r.usd)
+    if (r.model) model.run(date, r.msg, r.model)
+    time.run(date, r.msg, r.time)
+    adjust.run(date, r.a + r.b + r.c + r.d, r.usd)
+  }
+}
+function ensureBasis(db, limits, now = Date.now(), maintenance = false) {
+  const get = require('./db.cjs').statement(db, 'SELECT v FROM meta WHERE k=?')
+  const stored = get.get('basis')?.v
+  const old = get.get('basisDetails')?.v
+  const expected = basis(limits)
+  if (stored === expected && old) return
+  if (!stored || compatible(stored, limits)) return saveBasis(db, limits)
+  const prev = old && JSON.parse(old),
+    next = JSON.parse(basisDetails(limits))
+  const day = clock(limits),
+    today = day(now)
+  db.exec('SAVEPOINT policy_change')
+  try {
+    if (JSON.stringify(prev?.clock) !== JSON.stringify(next.clock)) {
+      rebuildCalls(db, day, now, today, maintenance)
+      rebin(db, day, today, maintenance)
+
+      // A malformed line has no reliable date. Keep unresolved recent gaps visible.
+      db.prepare(
+        "INSERT OR IGNORE INTO issues(source,day,kind,position,n) SELECT source,?,kind,position,n FROM issues WHERE day BETWEEN ? AND ? AND kind!='model missing price'",
+      ).run(today, today - 2, today + 2)
+    }
+    if (prev?.projects !== next.projects) {
+      db.prepare("INSERT OR REPLACE INTO meta(k,v) VALUES('projectChange',?)").run(String(today))
+    }
+    if (
+      limits.dailyEstimatedUSD &&
+      (prev?.prices !== next.prices || JSON.stringify(prev?.clock) !== JSON.stringify(next.clock))
+    ) {
+      if (
+        !maintenance &&
+        db.prepare('SELECT 1 FROM usage WHERE day=? LIMIT 1 OFFSET 5000').get(today)
+      )
+        throw Error('Large repricing requires maintenance')
+      reprice(db, limits, today, true)
+    }
+    saveBasis(db, limits)
+    db.exec('RELEASE policy_change')
+  } catch (cause) {
+    db.exec('ROLLBACK TO policy_change; RELEASE policy_change')
+    if (maintenance) throw cause
+    if (cause.errcode && (cause.errcode & 255) !== 19) throw cause
+    throw Object.assign(Error('policy changed: run doctor --repair', { cause }), { code: 'BASIS' })
+  }
+}
+function sync(
+  db,
+  file,
+  limits,
+  now,
+  { reset = false, full = false, admission = false, verifyPolicy = admission } = {},
+) {
   const { transaction } = require('./db.cjs')
   let conflicts = 0,
     batches = 0
@@ -335,18 +487,20 @@ function sync(db, file, limits, now, { reset = false, full = false, admission = 
       }
     }
     const remainingBytes = Math.max(0, fs.statSync(file).size - s.offset)
-    if (remainingBytes && !s.partial && !s.stamp.startsWith('discard:')) s.more = true
+    if (remainingBytes && !s.partial && s.state !== 'discarding') s.more = true
     try {
       transaction(db, () => {
-        ensureBasis(db, limits)
+        if (verifyPolicy && JSON.stringify(load(false)) !== JSON.stringify(limits))
+          throw Object.assign(Error('Limits changed while sampling. Retry.'), { code: 'BUSY' })
+        ensureBasis(db, limits, now)
         if (s.more)
-          db.prepare('INSERT OR REPLACE INTO meta VALUES(?,?)').run(
+          db.prepare('INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)').run(
             'backlog:' + s.source,
             String(remainingBytes),
           )
         else db.prepare('DELETE FROM meta WHERE k=?').run('backlog:' + s.source)
         if (
-          !s.deferred &&
+          s.state !== 'deferred' &&
           (reset || !s.prev || s.bytes || s.prev.offset !== s.offset || s.prev.stamp !== s.stamp)
         )
           apply(db, s, now, limits)
@@ -362,14 +516,11 @@ function sync(db, file, limits, now, { reset = false, full = false, admission = 
     }
     reset = false
     batches++
-    if (
-      [...s.issues.values()].some(
-        (r) => r.kind !== 'model missing price' || limits.dailyEstimatedUSD,
-      )
-    )
+    if ([...s.issues.values()].some((r) => issueStatus.relevant(r, limits)))
       console.error('Metering gaps detected. Run doctor --metering.')
     if (!s.more || (!full && batches >= (admission ? 1 : 2)))
       return {
+        state: s.more && s.state === 'complete' ? 'pending' : s.state,
         source: s.source,
         offset: s.offset,
         partial: s.partial,
@@ -395,4 +546,6 @@ module.exports = {
   basis,
   compatible,
   ensureBasis,
+  saveBasis,
+  reprice,
 }

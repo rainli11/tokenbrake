@@ -38,28 +38,31 @@ async function aggregate(events, patterns, groups, decisions, rates, daily, prog
     const seen = new Map()
     for await (const line of lines(file)) {
       const [id, type, k, v, model, date] = JSON.parse(line),
-        identity = id + type + k,
+        identity = type === 'm' ? date + k : id + type + k,
         g = groups.get(id)
+      if (seen.size >= 100000 && !seen.has(identity))
+        throw Error('Audit partition too large. Narrow the window or select a project.')
       const prev = seen.get(identity)
       if (type === 'm') {
         if (!prev) {
           g.messages++
           if (!rates.has(model)) g.unpriced++
         }
-        const counters = prev || [0, 0, 0, 0]
+        const owner = prev?.owner || g
+        const counters = prev?.counters || [0, 0, 0, 0]
         for (const [i, name] of ['input', 'output', 'read', 'write'].entries()) {
           if (v[i] > counters[i]) {
             const delta = v[i] - counters[i]
-            g[name] += delta
+            owner[name] += delta
             counters[i] = v[i]
             const usd = rates.has(model) ? (delta * rates.get(model)[i]) / 1e6 : 0
-            g.estimatedUSD += usd
+            owner.estimatedUSD += usd
             const bucket = (daily[date] ??= { tokens: 0, estimatedUSD: 0 })
             bucket.tokens += delta
             bucket.estimatedUSD += usd
           }
         }
-        seen.set(identity, counters)
+        seen.set(identity, { owner, counters })
       } else if (!prev) {
         seen.set(identity, true)
         if (isDelegationTool(v[0])) {
@@ -76,7 +79,11 @@ async function aggregate(events, patterns, groups, decisions, rates, daily, prog
   for (const file of patterns.parts()) {
     progress?.()
     const counts = new Map()
-    for await (const line of lines(file)) counts.set(line, (counts.get(line) || 0) + 1)
+    for await (const line of lines(file)) {
+      if (counts.size >= 100000 && !counts.has(line))
+        throw Error('Too many distinct tool inputs. Narrow the audit window.')
+      counts.set(line, (counts.get(line) || 0) + 1)
+    }
     for (const [line, n] of counts) {
       if (n < 2) continue
       const [id, name, k] = JSON.parse(line),
@@ -132,6 +139,8 @@ async function audit(source, options = {}) {
             const [id, t, project, msg, values, tools, model] = a
             if (t === null) stats.undated++
             if (!all && (t === null || t > now || now - t > days * 86400000)) continue
+            if (!groups.has(id) && groups.size >= 50000)
+              throw Error('Audit exceeds 50,000 sessions. Narrow the window or select a project.')
             if (!groups.has(id))
               groups.set(id, {
                 id,
